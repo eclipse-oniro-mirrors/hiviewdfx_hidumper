@@ -21,6 +21,7 @@
 #include "executor/zip_output.h"
 #include "executor/fd_output.h"
 #include "executor/zipfolder_output.h"
+#include "common/dumper_constant.h"
 #define private public
 #include "raw_param.h"
 #undef private
@@ -380,6 +381,7 @@ HWTEST_F(HidumperOutputTest, HidumperOutputTest007, TestSize.Level3)
 {
     auto parameter = std::make_shared<DumperParameter>();
     std::vector<std::u16string> args;
+    fdsan_exchange_owner_tag(STDOUT_FILENO, 0, FDTAG);
     auto reqCtl = std::make_shared<RawParam>(0, 0, 0, args, STDOUT_FILENO);
     parameter->setClientCallback(reqCtl);
     auto dumpDatas = std::make_shared<std::vector<std::vector<std::string>>>();
