@@ -56,7 +56,7 @@ const bool G_REGISTER_RESULT = SystemAbility::MakeAndRegisterAbility(dumpManager
 static const int32_t STOP_WAIT = 30;
 static const int32_t SHELL_UID = 2000;
 static const int32_t REQUEST_MAX = 5;
-static const int32_t REQUEST_MAX_DEV = 10;
+static const int32_t REQUEST_MAX_SHELL = 10;
 static const uint32_t REQUESTID_MAX = 100000;
 const std::string TASK_ID = "unload";
 constexpr int32_t DYNAMIC_EXIT_DELAY_TIME = 120000;
@@ -644,7 +644,7 @@ std::shared_ptr<RawParam> DumpManagerService::TryAddRequest(std::vector<std::u16
     }
     int sum = static_cast<int>(requestRawParamMap_.size());
     DUMPER_HILOGD(MODULE_SERVICE, "debug|sum=%{public}d", sum);
-    int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingPid()) ? REQUEST_MAX_DEV : REQUEST_MAX;
+    int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingPid()) ? REQUEST_MAX_SHELL : REQUEST_MAX;
     DUMPER_HILOGD(MODULE_SERVICE, "debug|maxLimit=%{public}d", maxLimit);
     if (sum >= maxLimit) {
         DUMPER_HILOGE(MODULE_SERVICE, "sum is greater than the request max, sum:%{public}d, maxLimit:%{public}d.",

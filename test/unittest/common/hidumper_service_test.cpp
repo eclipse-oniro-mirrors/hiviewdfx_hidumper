@@ -15,7 +15,9 @@
 #include "hidumper_service_test.h"
 #include <fstream>
 #include <fcntl.h>
+#include <grp.h>
 #include <iservice_registry.h>
+#include <unistd.h>
 #include "dump_manager_client.h"
 #include "dump_manager_service.h"
 #include "inner/dump_service_id.h"
@@ -49,6 +51,20 @@ bool IsProcessExist(int pid)
 {
     string path = "/proc/" + to_string(pid);
     return access(path.c_str(), F_OK) == 0;
+}
+
+bool HasSelfShellGroup()
+{
+    constexpr int32_t shellGid = 2000;
+    constexpr int32_t groupMax = 256;
+    gid_t groupList[groupMax] = {0};
+    int groupNum = getgroups(groupMax, groupList);
+    for (int i = 0; i < groupNum; ++i) {
+        if (static_cast<int32_t>(groupList[i]) == shellGid) {
+            return true;
+        }
+    }
+    return false;
 }
 }
 
@@ -782,6 +798,65 @@ HWTEST_F(HidumperServiceTest, DumpManagerService036, TestSize.Level3)
     std::string expected = "Leaked fd:fd_dev";
     EXPECT_EQ(result, expected);
     std::cout << "DumpManagerService036 passed: Equal counts choose fd." << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService039
+ * @tc.desc: Test IsShellCaller with non-existent pid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService039, TestSize.Level3)
+{
+    int32_t pid = 65533;
+    if (IsProcessExist(pid)) {
+        GTEST_SKIP() << "process " << pid << " already exists, skip test.";
+    }
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    bool result = dumpManagerService->IsShellCaller(pid);
+    ASSERT_FALSE(result);
+    std::cout << "DumpManagerService039 passed: non-existent pid is not shell caller." << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService040
+ * @tc.desc: Test IsShellCaller with init process (pid 1, gid 0).
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService040, TestSize.Level3)
+{
+    int32_t pid = 1;
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    bool result = dumpManagerService->IsShellCaller(pid);
+    ASSERT_FALSE(result);
+    std::cout << "DumpManagerService040 passed: init process is not shell caller." << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService041
+ * @tc.desc: Test IsShellCaller with invalid pid (-1).
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService041, TestSize.Level3)
+{
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    bool result = dumpManagerService->IsShellCaller(-1);
+    ASSERT_FALSE(result);
+    std::cout << "DumpManagerService041 passed: invalid pid is not shell caller." << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService042
+ * @tc.desc: Test IsShellCaller matches process supplementary groups for current pid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService042, TestSize.Level3)
+{
+    bool expectShell = HasSelfShellGroup();
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    bool result = dumpManagerService->IsShellCaller(getpid());
+    ASSERT_EQ(result, expectShell);
+    std::cout << "DumpManagerService042 passed: current pid result matches supplementary groups."
+              << std::endl;
 }
 } // namespace HiviewDFX
 } // namespace OHOS
