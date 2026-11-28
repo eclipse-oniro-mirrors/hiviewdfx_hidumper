@@ -15,7 +15,6 @@
 #include "hidumper_service_test.h"
 #include <fstream>
 #include <fcntl.h>
-#include <grp.h>
 #include <iservice_registry.h>
 #include <unistd.h>
 #include "dump_manager_client.h"
@@ -51,20 +50,6 @@ bool IsProcessExist(int pid)
 {
     string path = "/proc/" + to_string(pid);
     return access(path.c_str(), F_OK) == 0;
-}
-
-bool HasSelfShellGroup()
-{
-    constexpr int32_t shellGid = 2000;
-    constexpr int32_t groupMax = 256;
-    gid_t groupList[groupMax] = {0};
-    int groupNum = getgroups(groupMax, groupList);
-    for (int i = 0; i < groupNum; ++i) {
-        if (static_cast<int32_t>(groupList[i]) == shellGid) {
-            return true;
-        }
-    }
-    return false;
 }
 }
 
@@ -802,61 +787,60 @@ HWTEST_F(HidumperServiceTest, DumpManagerService036, TestSize.Level3)
 
 /**
  * @tc.name: DumpManagerService039
- * @tc.desc: Test IsShellCaller with non-existent pid.
+ * @tc.desc: Test IsShellCaller with shell uid.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperServiceTest, DumpManagerService039, TestSize.Level3)
 {
-    int32_t pid = 65533;
-    if (IsProcessExist(pid)) {
-        GTEST_SKIP() << "process " << pid << " already exists, skip test.";
-    }
+    constexpr int32_t shellUid = 2000;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
-    bool result = dumpManagerService->IsShellCaller(pid);
-    ASSERT_FALSE(result);
-    std::cout << "DumpManagerService039 passed: non-existent pid is not shell caller." << std::endl;
+    bool result = dumpManagerService->IsShellCaller(shellUid);
+    ASSERT_TRUE(result);
+    std::cout << "DumpManagerService039 passed: shell uid is shell caller." << std::endl;
 }
 
 /**
  * @tc.name: DumpManagerService040
- * @tc.desc: Test IsShellCaller with init process (pid 1, gid 0).
+ * @tc.desc: Test IsShellCaller with root uid.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperServiceTest, DumpManagerService040, TestSize.Level3)
 {
-    int32_t pid = 1;
+    constexpr int32_t rootUid = 0;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
-    bool result = dumpManagerService->IsShellCaller(pid);
-    ASSERT_FALSE(result);
-    std::cout << "DumpManagerService040 passed: init process is not shell caller." << std::endl;
+    bool result = dumpManagerService->IsShellCaller(rootUid);
+    ASSERT_TRUE(result);
+    std::cout << "DumpManagerService040 passed: root uid is shell caller." << std::endl;
 }
 
 /**
  * @tc.name: DumpManagerService041
- * @tc.desc: Test IsShellCaller with invalid pid (-1).
+ * @tc.desc: Test IsShellCaller with normal system and app uid.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperServiceTest, DumpManagerService041, TestSize.Level3)
 {
+    constexpr int32_t systemUid = 1200;
+    constexpr int32_t appUid = 10000;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
-    bool result = dumpManagerService->IsShellCaller(-1);
-    ASSERT_FALSE(result);
-    std::cout << "DumpManagerService041 passed: invalid pid is not shell caller." << std::endl;
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(systemUid));
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(appUid));
+    std::cout << "DumpManagerService041 passed: normal uid is not shell caller." << std::endl;
 }
 
 /**
  * @tc.name: DumpManagerService042
- * @tc.desc: Test IsShellCaller matches process supplementary groups for current pid.
+ * @tc.desc: Test IsShellCaller with invalid or adjacent uid.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperServiceTest, DumpManagerService042, TestSize.Level3)
 {
-    bool expectShell = HasSelfShellGroup();
+    constexpr int32_t invalidUid = -1;
+    constexpr int32_t adjacentUid = 2001;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
-    bool result = dumpManagerService->IsShellCaller(getpid());
-    ASSERT_EQ(result, expectShell);
-    std::cout << "DumpManagerService042 passed: current pid result matches supplementary groups."
-              << std::endl;
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(invalidUid));
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(adjacentUid));
+    std::cout << "DumpManagerService042 passed: invalid or adjacent uid is not shell caller." << std::endl;
 }
 } // namespace HiviewDFX
 } // namespace OHOS

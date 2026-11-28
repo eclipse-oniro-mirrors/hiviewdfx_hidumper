@@ -35,7 +35,6 @@
 #include "inner/dump_service_id.h"
 #include "hilog_wrapper.h"
 #include "manager/dump_implement.h"
-#include "util/file_utils.h"
 #include "raw_param.h"
 #include "token_setproc.h"
 #include "accesstoken_kit.h"
@@ -55,6 +54,7 @@ const bool G_REGISTER_RESULT = SystemAbility::MakeAndRegisterAbility(dumpManager
 // value (3s) truncated any in-flight request longer than that on every unload race.
 static const int32_t STOP_WAIT = 30;
 static const int32_t SHELL_UID = 2000;
+static const int32_t ROOT_UID = 0;
 static const int32_t REQUEST_MAX = 5;
 static const int32_t REQUEST_MAX_SHELL = 10;
 static const uint32_t REQUESTID_MAX = 100000;
@@ -228,18 +228,9 @@ bool DumpManagerService::HasDumpPermission() const
     return true;
 }
 
-bool DumpManagerService::IsShellCaller(int32_t pid)
+bool DumpManagerService::IsShellCaller(int32_t uid) const
 {
-    std::string path = "/proc/" + std::to_string(pid) + "/status";
-    std::string groups = FileUtils::GetInstance().GetProcValue(pid, path, "Groups");
-    std::istringstream iss(groups);
-    int32_t gid = 0;
-    while (iss >> gid) {
-        if (gid == SHELL_UID) {
-            return true;
-        }
-    }
-    return false;
+    return uid == SHELL_UID || uid == ROOT_UID;
 }
 
 uint32_t DumpManagerService::GetFileDescriptorNums(int32_t pid, std::string requestType) const
@@ -644,7 +635,7 @@ std::shared_ptr<RawParam> DumpManagerService::TryAddRequest(std::vector<std::u16
     }
     int sum = static_cast<int>(requestRawParamMap_.size());
     DUMPER_HILOGD(MODULE_SERVICE, "debug|sum=%{public}d", sum);
-    int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingPid()) ? REQUEST_MAX_SHELL : REQUEST_MAX;
+    int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingUid()) ? REQUEST_MAX_SHELL : REQUEST_MAX;
     DUMPER_HILOGD(MODULE_SERVICE, "debug|maxLimit=%{public}d", maxLimit);
     if (sum >= maxLimit) {
         DUMPER_HILOGE(MODULE_SERVICE, "sum is greater than the request max, sum:%{public}d, maxLimit:%{public}d.",
