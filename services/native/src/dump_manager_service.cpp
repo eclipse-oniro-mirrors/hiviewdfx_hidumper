@@ -228,9 +228,16 @@ bool DumpManagerService::HasDumpPermission() const
     return true;
 }
 
-bool DumpManagerService::IsShellCaller(int32_t uid) const
+bool DumpManagerService::IsShellCaller(int32_t uid, uint32_t tokenId) const
 {
-    return uid == SHELL_UID || uid == ROOT_UID;
+    if (uid == SHELL_UID) {
+        return true;
+    }
+    if (uid != ROOT_UID) {
+        return false;
+    }
+    return Security::AccessToken::AccessTokenKit::GetTokenTypeFlag(tokenId) ==
+        Security::AccessToken::TOKEN_SHELL;
 }
 
 uint32_t DumpManagerService::GetFileDescriptorNums(int32_t pid, std::string requestType) const
@@ -635,7 +642,8 @@ std::shared_ptr<RawParam> DumpManagerService::TryAddRequest(std::vector<std::u16
     }
     int sum = static_cast<int>(requestRawParamMap_.size());
     DUMPER_HILOGD(MODULE_SERVICE, "debug|sum=%{public}d", sum);
-    int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingUid()) ? REQUEST_MAX_SHELL : REQUEST_MAX;
+    int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingUid(), IPCSkeleton::GetCallingTokenID())
+        ? REQUEST_MAX_SHELL : REQUEST_MAX;
     DUMPER_HILOGD(MODULE_SERVICE, "debug|maxLimit=%{public}d", maxLimit);
     if (sum >= maxLimit) {
         DUMPER_HILOGE(MODULE_SERVICE, "sum is greater than the request max, sum:%{public}d, maxLimit:%{public}d.",
