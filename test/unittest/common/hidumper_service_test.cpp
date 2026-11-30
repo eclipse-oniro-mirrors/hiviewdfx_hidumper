@@ -51,13 +51,6 @@ bool IsProcessExist(int pid)
     string path = "/proc/" + to_string(pid);
     return access(path.c_str(), F_OK) == 0;
 }
-
-// AccessTokenID bit fields (little-endian, verified against AccessTokenIDInner):
-// type occupies bits 27-28 (TOKEN_HAP = 0, TOKEN_NATIVE = 1, TOKEN_SHELL = 2),
-// version occupies bits 29-31 (default 001).
-constexpr uint32_t shellTokenId = 0x30000000;  // type = TOKEN_SHELL
-constexpr uint32_t nativeTokenId = 0x28000000; // type = TOKEN_NATIVE
-constexpr uint32_t hapTokenId = 0x20000000;    // type = TOKEN_HAP
 }
 
 void HidumperServiceTest::SetUpTestCase(void)
@@ -800,6 +793,8 @@ HWTEST_F(HidumperServiceTest, DumpManagerService036, TestSize.Level3)
 HWTEST_F(HidumperServiceTest, DumpManagerService039, TestSize.Level3)
 {
     constexpr int32_t shellUid = 2000;
+    // AccessTokenID bits 27-28 are token type, TOKEN_SHELL = 2.
+    constexpr uint32_t shellTokenId = 0x30000000;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
     ASSERT_TRUE(dumpManagerService->IsShellCaller(shellUid, shellTokenId));
     std::cout << "DumpManagerService039 passed: shell uid is shell caller." << std::endl;
@@ -813,6 +808,8 @@ HWTEST_F(HidumperServiceTest, DumpManagerService039, TestSize.Level3)
 HWTEST_F(HidumperServiceTest, DumpManagerService040, TestSize.Level3)
 {
     constexpr int32_t rootUid = 0;
+    // AccessTokenID bits 27-28 are token type, TOKEN_SHELL = 2.
+    constexpr uint32_t shellTokenId = 0x30000000;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
     ASSERT_TRUE(dumpManagerService->IsShellCaller(rootUid, shellTokenId));
     std::cout << "DumpManagerService040 passed: root uid with shell token is shell caller." << std::endl;
@@ -826,6 +823,9 @@ HWTEST_F(HidumperServiceTest, DumpManagerService040, TestSize.Level3)
 HWTEST_F(HidumperServiceTest, DumpManagerService041, TestSize.Level3)
 {
     constexpr int32_t rootUid = 0;
+    // AccessTokenID bits 27-28 are token type, TOKEN_NATIVE = 1, TOKEN_HAP = 0.
+    constexpr uint32_t nativeTokenId = 0x28000000;
+    constexpr uint32_t hapTokenId = 0x20000000;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
     ASSERT_FALSE(dumpManagerService->IsShellCaller(rootUid, nativeTokenId));
     ASSERT_FALSE(dumpManagerService->IsShellCaller(rootUid, hapTokenId));
@@ -842,6 +842,8 @@ HWTEST_F(HidumperServiceTest, DumpManagerService042, TestSize.Level3)
 {
     constexpr int32_t systemUid = 1200;
     constexpr int32_t invalidUid = -1;
+    // AccessTokenID bits 27-28 are token type, TOKEN_SHELL = 2.
+    constexpr uint32_t shellTokenId = 0x30000000;
     auto dumpManagerService = std::make_shared<DumpManagerService>();
     ASSERT_FALSE(dumpManagerService->IsShellCaller(systemUid, shellTokenId));
     ASSERT_FALSE(dumpManagerService->IsShellCaller(invalidUid, shellTokenId));
