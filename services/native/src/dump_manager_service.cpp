@@ -53,7 +53,10 @@ const bool G_REGISTER_RESULT = SystemAbility::MakeAndRegisterAbility(dumpManager
 // breaks as soon as the request map drains, so short requests pay nothing. The old
 // value (3s) truncated any in-flight request longer than that on every unload race.
 static const int32_t STOP_WAIT = 30;
+static const int32_t SHELL_UID = 2000;
+static const int32_t ROOT_UID = 0;
 static const int32_t REQUEST_MAX = 5;
+static const int32_t REQUEST_MAX_SHELL = 10;
 static const uint32_t REQUESTID_MAX = 100000;
 const std::string TASK_ID = "unload";
 constexpr int32_t DYNAMIC_EXIT_DELAY_TIME = 120000;
@@ -223,6 +226,21 @@ bool DumpManagerService::HasDumpPermission() const
         return false;
     }
     return true;
+}
+
+bool DumpManagerService::IsShellCaller(int32_t uid, uint32_t tokenId) const
+{
+    Security::AccessToken::ATokenTypeEnum tokenType =
+        Security::AccessToken::AccessTokenKit::GetTokenTypeFlag(tokenId);
+    DUMPER_HILOGE(MODULE_SERVICE, "IsShellCaller uid:%{public}d, tokenType:%{public}d.",
+        uid, static_cast<int32_t>(tokenType));
+    if (uid == SHELL_UID) {
+        return true;
+    }
+    if (uid != ROOT_UID) {
+        return false;
+    }
+    return tokenType == Security::AccessToken::TOKEN_SHELL;
 }
 
 uint32_t DumpManagerService::GetFileDescriptorNums(int32_t pid, std::string requestType) const
@@ -627,8 +645,12 @@ std::shared_ptr<RawParam> DumpManagerService::TryAddRequest(std::vector<std::u16
     }
     int sum = static_cast<int>(requestRawParamMap_.size());
     DUMPER_HILOGD(MODULE_SERVICE, "debug|sum=%{public}d", sum);
-    if (sum >= REQUEST_MAX) {
-        DUMPER_HILOGE(MODULE_SERVICE, "sum is greater than the request max, sum:%{public}d.", sum);
+    int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingUid(), IPCSkeleton::GetCallingTokenID())
+        ? REQUEST_MAX_SHELL : REQUEST_MAX;
+    DUMPER_HILOGE(MODULE_SERVICE, "maxLimit=%{public}d.", maxLimit);
+    if (sum >= maxLimit) {
+        DUMPER_HILOGE(MODULE_SERVICE, "sum is greater than the request max, sum:%{public}d, maxLimit:%{public}d.",
+            sum, maxLimit);
         errorCode = static_cast<int32_t>(DumpStatus::DUMP_REQUEST_MAX);
         errorMsg = "request sum reached max";
         return nullptr;

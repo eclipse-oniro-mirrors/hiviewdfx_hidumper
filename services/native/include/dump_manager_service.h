@@ -87,6 +87,7 @@ private:
     int32_t StartRequest(const std::shared_ptr<RawParam> rawParam);
     void RequestMain(const std::shared_ptr<RawParam> rawParam);
     bool HasDumpPermission() const;
+    bool IsShellCaller(int32_t uid, uint32_t tokenId) const;
     uint32_t GetFileDescriptorNums(int32_t pid, std::string requestType) const;
     std::string GetFdLink(const std::string &linkPath) const;
     std::vector<std::string> GetFdLinks(int pid);

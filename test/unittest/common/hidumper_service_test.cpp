@@ -16,6 +16,7 @@
 #include <fstream>
 #include <fcntl.h>
 #include <iservice_registry.h>
+#include <unistd.h>
 #include "dump_manager_client.h"
 #include "dump_manager_service.h"
 #include "inner/dump_service_id.h"
@@ -782,6 +783,71 @@ HWTEST_F(HidumperServiceTest, DumpManagerService036, TestSize.Level3)
     std::string expected = "Leaked fd:fd_dev";
     EXPECT_EQ(result, expected);
     std::cout << "DumpManagerService036 passed: Equal counts choose fd." << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService039
+ * @tc.desc: Test IsShellCaller with shell uid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService039, TestSize.Level3)
+{
+    constexpr int32_t shellUid = 2000;
+    // AccessTokenID bits 27-28 are token type, TOKEN_SHELL = 2.
+    constexpr uint32_t shellTokenId = 0x30000000;
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    ASSERT_TRUE(dumpManagerService->IsShellCaller(shellUid, shellTokenId));
+    std::cout << "DumpManagerService039 passed: shell uid is shell caller." << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService040
+ * @tc.desc: Test IsShellCaller with root uid and shell token.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService040, TestSize.Level3)
+{
+    constexpr int32_t rootUid = 0;
+    // AccessTokenID bits 27-28 are token type, TOKEN_SHELL = 2.
+    constexpr uint32_t shellTokenId = 0x30000000;
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    ASSERT_TRUE(dumpManagerService->IsShellCaller(rootUid, shellTokenId));
+    std::cout << "DumpManagerService040 passed: root uid with shell token is shell caller." << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService041
+ * @tc.desc: Test IsShellCaller with root uid but non-shell token.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService041, TestSize.Level3)
+{
+    constexpr int32_t rootUid = 0;
+    // AccessTokenID bits 27-28 are token type, TOKEN_NATIVE = 1, TOKEN_HAP = 0.
+    constexpr uint32_t nativeTokenId = 0x28000000;
+    constexpr uint32_t hapTokenId = 0x20000000;
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(rootUid, nativeTokenId));
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(rootUid, hapTokenId));
+    std::cout << "DumpManagerService041 passed: root uid with native or hap token is not shell caller."
+              << std::endl;
+}
+
+/**
+ * @tc.name: DumpManagerService042
+ * @tc.desc: Test IsShellCaller with non-shell uid even if shell token.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperServiceTest, DumpManagerService042, TestSize.Level3)
+{
+    constexpr int32_t systemUid = 1200;
+    constexpr int32_t invalidUid = -1;
+    // AccessTokenID bits 27-28 are token type, TOKEN_SHELL = 2.
+    constexpr uint32_t shellTokenId = 0x30000000;
+    auto dumpManagerService = std::make_shared<DumpManagerService>();
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(systemUid, shellTokenId));
+    ASSERT_FALSE(dumpManagerService->IsShellCaller(invalidUid, shellTokenId));
+    std::cout << "DumpManagerService042 passed: non-shell uid is not shell caller." << std::endl;
 }
 } // namespace HiviewDFX
 } // namespace OHOS
