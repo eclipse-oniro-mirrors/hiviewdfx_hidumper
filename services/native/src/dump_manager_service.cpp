@@ -230,14 +230,17 @@ bool DumpManagerService::HasDumpPermission() const
 
 bool DumpManagerService::IsShellCaller(int32_t uid, uint32_t tokenId) const
 {
+    Security::AccessToken::ATokenTypeEnum tokenType =
+        Security::AccessToken::AccessTokenKit::GetTokenTypeFlag(tokenId);
+    DUMPER_HILOGE(MODULE_SERVICE, "IsShellCaller uid:%{public}d, tokenType:%{public}d.",
+        uid, static_cast<int32_t>(tokenType));
     if (uid == SHELL_UID) {
         return true;
     }
     if (uid != ROOT_UID) {
         return false;
     }
-    return Security::AccessToken::AccessTokenKit::GetTokenTypeFlag(tokenId) ==
-        Security::AccessToken::TOKEN_SHELL;
+    return tokenType == Security::AccessToken::TOKEN_SHELL;
 }
 
 uint32_t DumpManagerService::GetFileDescriptorNums(int32_t pid, std::string requestType) const
@@ -644,7 +647,7 @@ std::shared_ptr<RawParam> DumpManagerService::TryAddRequest(std::vector<std::u16
     DUMPER_HILOGD(MODULE_SERVICE, "debug|sum=%{public}d", sum);
     int32_t maxLimit = IsShellCaller(IPCSkeleton::GetCallingUid(), IPCSkeleton::GetCallingTokenID())
         ? REQUEST_MAX_SHELL : REQUEST_MAX;
-    DUMPER_HILOGD(MODULE_SERVICE, "debug|maxLimit=%{public}d", maxLimit);
+    DUMPER_HILOGE(MODULE_SERVICE, "maxLimit=%{public}d.", maxLimit);
     if (sum >= maxLimit) {
         DUMPER_HILOGE(MODULE_SERVICE, "sum is greater than the request max, sum:%{public}d, maxLimit:%{public}d.",
             sum, maxLimit);
