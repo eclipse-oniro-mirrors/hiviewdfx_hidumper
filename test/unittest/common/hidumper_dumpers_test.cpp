@@ -108,6 +108,7 @@ void HidumperDumpersTest::HandleDumperExcute(std::string dumperType)
         if (fd <= 0) {
             fd = STDERR_FILENO;
         }
+        fdsan_exchange_owner_tag(fd, 0, FDTAG);
         std::vector<std::u16string> args;
         std::shared_ptr<RawParam> rawParam = std::make_shared<RawParam>(0, 1, 0, args, fd);
         g_parameter->setClientCallback(rawParam);
@@ -213,6 +214,7 @@ void HidumperDumpersTest::HandleIpcStatDumperTest(void)
     if (fd <= 0) {
         fd = STDERR_FILENO;
     }
+    fdsan_exchange_owner_tag(fd, 0, FDTAG);
     std::shared_ptr<RawParam> rawParam = std::make_shared<RawParam>(0, 1, 0, args, fd);
 
     opts.isDumpIpc_ = true;
@@ -241,6 +243,7 @@ DumpStatus HidumperDumpersTest::SetIpcStatCmdTest(const DumperOpts &opts)
     if (fd <= 0) {
         fd = STDERR_FILENO;
     }
+    fdsan_exchange_owner_tag(fd, 0, FDTAG);
     std::shared_ptr<RawParam> rawParam = std::make_shared<RawParam>(0, 1, 0, args, fd);
     parameter->SetOpts(opts);
     parameter->setClientCallback(rawParam);
@@ -692,6 +695,8 @@ HWTEST_F(HidumperDumpersTest, IpcStatDumperTest008, TestSize.Level1)
     ret = ipcStatDumper->Execute();
     ipcStatDumper->SendErrorMessage("ptrReqCtl_ test");
     ASSERT_EQ(ret, DumpStatus::DUMP_FAIL);
+    fdsan_exchange_owner_tag(fd, 0, FDTAG);
+    fdsan_close_with_tag(fd, FDTAG);
 }
 
 /**
