@@ -58,7 +58,7 @@ bool FdRelay::Start()
     DumpUtils::IgnorePipeQuit();
 
     broken_.store(false);
-    closing_.store(false);
+    relayClosing_.store(false);
     producerLeak_.store(false);
     relayed_.store(0);
 
@@ -68,8 +68,8 @@ bool FdRelay::Start()
     int ret = pthread_create(&worker_, nullptr, DrainThreadEntry, this);
     if (ret != 0) {
         DUMPER_HILOGE(MODULE_COMMON, "pthread_create failed, ret=%{public}d, relay disabled", ret);
-        CloseWriteEnd();
-        CloseReadEnd();
+        ProducerFdClosing();
+        DrainFdClosing();
         return false;
     }
     threadStarted_ = true;
@@ -110,18 +110,18 @@ void FdRelay::Finish()
         return;
     }
     started_ = false;
-    // The write end has to go first, otherwise the draining thread never observes EOF.
+    // The local producer fd has to go first, otherwise the draining thread never observes EOF.
     // The SA side copy is closed by IPCObjectStub::OnRemoteDump as soon as Dump returns,
     // so after this point the pipe has no writer left.
-    CloseWriteEnd();
-    // Only now that our writer is gone can EOF arrive, so this is also the point
+    ProducerFdClosing();
+    // Only now that the local producer is gone can EOF arrive, so this is also the point
     // where waiting for it becomes measurable against RELAY_EOF_GRACE_MS.
-    closing_.store(true);
+    relayClosing_.store(true);
     if (threadStarted_) {
         pthread_join(worker_, nullptr);
         threadStarted_ = false;
     }
-    CloseReadEnd();
+    DrainFdClosing();
     DUMPER_HILOGI(MODULE_COMMON, "relay finished, relayed=%{public}" PRIu64 " bytes, broken=%{public}d, "
         "producerLeak=%{public}d", relayed_.load(), broken_.load() ? 1 : 0, producerLeak_.load() ? 1 : 0);
 }
@@ -155,7 +155,7 @@ void FdRelay::DrainLoop()
 {
     char buf[RELAY_BUF_SIZE] = {0};
     int32_t idleMs = 0;
-    // Total time spent in the closing_ phase. Each loop iteration costs at most
+    // Total time spent in the relayClosing_ phase. Each loop iteration costs at most
     // RELAY_POLL_TIMEOUT_MS wall time, so counting the nominal timeout per iteration
     // over-estimates the elapsed time and the hard cap fires at or before its real
     // value -- the safe direction when the peer misbehaves.
@@ -164,9 +164,9 @@ void FdRelay::DrainLoop()
     while (running) {
         running = DrainOnce(buf, RELAY_BUF_SIZE, idleMs, closingMs);
     }
-    // Release the read end so that a producer still writing gets EPIPE right away
+    // Release the drain fd so that a producer still writing gets EPIPE right away
     // instead of blocking on a pipe nobody drains any more.
-    CloseReadEnd();
+    DrainFdClosing();
 }
 
 // One poll / read / forward cycle. Returns false once the loop has to end.
@@ -176,7 +176,7 @@ bool FdRelay::DrainOnce(char *buf, size_t cap, int32_t &idleMs, int32_t &closing
     pfd.fd = readFd_;
     pfd.events = POLLIN;
     int rc = poll(&pfd, 1, RELAY_POLL_TIMEOUT_MS);
-    if (closing_.load()) {
+    if (relayClosing_.load()) {
         // Every legitimate writer is already closed at this point, so the drain only
         // waits for the buffered tail plus EOF. Bound the TOTAL wait as well: the
         // idle-based grace alone is defeated by a remote that keeps writing.
@@ -199,7 +199,9 @@ bool FdRelay::DrainOnce(char *buf, size_t cap, int32_t &idleMs, int32_t &closing
         return CountIdleOnce(idleMs);
     }
     idleMs = 0;
-    if ((pfd.revents & (POLLERR | POLLNVAL)) != 0) {
+    constexpr uint32_t RELAY_ERROR_EVENTS = static_cast<uint32_t>(POLLERR) |
+        static_cast<uint32_t>(POLLNVAL);
+    if ((static_cast<uint32_t>(pfd.revents) & RELAY_ERROR_EVENTS) != 0U) {
         DUMPER_HILOGE(MODULE_COMMON, "pipe error, revents=0x%{public}x", pfd.revents);
         return false;
     }
@@ -207,10 +209,10 @@ bool FdRelay::DrainOnce(char *buf, size_t cap, int32_t &idleMs, int32_t &closing
 }
 
 // Silence is normal while the remote side is still working, so counting only starts
-// once Finish() closed our write end, i.e. from the moment EOF became reachable.
+// once Finish() closed the local producer fd, i.e. from the moment EOF became reachable.
 bool FdRelay::CountIdleOnce(int32_t &idleMs)
 {
-    if (!closing_.load()) {
+    if (!relayClosing_.load()) {
         return true;
     }
     idleMs += RELAY_POLL_TIMEOUT_MS;
@@ -269,18 +271,18 @@ bool FdRelay::WriteFully(int fd, const char *buf, size_t len)
     return true;
 }
 
-void FdRelay::CloseWriteEnd()
+void FdRelay::ProducerFdClosing()
 {
     std::lock_guard<std::mutex> lock(writeMutex_);
-    CloseFd(writeFd_);
+    OwnedFdClosing(writeFd_);
 }
 
-void FdRelay::CloseReadEnd()
+void FdRelay::DrainFdClosing()
 {
-    CloseFd(readFd_);
+    OwnedFdClosing(readFd_);
 }
 
-void FdRelay::CloseFd(int &fd)
+void FdRelay::OwnedFdClosing(int &fd)
 {
     if (fd < 0) {
         return;
