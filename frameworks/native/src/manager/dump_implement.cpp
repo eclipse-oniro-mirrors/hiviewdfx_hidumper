@@ -81,19 +81,21 @@ static struct option LONG_OPTIONS[] = {
     {"raw", no_argument, 0, static_cast<int>(OptionType::RAW)},
     {"single", no_argument, 0, static_cast<int>(OptionType::SINGLE)},
     {"prune", no_argument, 0, static_cast<int>(OptionType::PRUNE)},
-    {"show-ashmem", no_argument, 0, static_cast<int>(OptionType::SHOW_ASHMEM)},
-    {"show-dmabuf", no_argument, 0, static_cast<int>(OptionType::SHOW_DMABUF)},
 #ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
+    {"show-ashmem", no_argument, 0, static_cast<int>(OptionType::SHOW_ASHMEM)},
     {"show-gpumem", no_argument, 0, static_cast<int>(OptionType::SHOW_GPUMEM)},
 #endif
+    {"show-dmabuf", no_argument, 0, static_cast<int>(OptionType::SHOW_DMABUF)},
     {"show-arktsheap", no_argument, 0, static_cast<int>(OptionType::SHOW_ARKTSHEAP)},
     {"show-leakthread", no_argument, 0, static_cast<int>(OptionType::SHOW_LEAKTHREAD)},
     {"ipc", optional_argument, 0, static_cast<int>(OptionType::IPC)},
     {"start-stat", no_argument, 0, static_cast<int>(OptionType::START_STAT)},
     {"stop-stat", no_argument, 0, static_cast<int>(OptionType::STOP_STAT)},
     {"stat", no_argument, 0, static_cast<int>(OptionType::STAT)},
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
     {"list", optional_argument, 0, static_cast<int>(OptionType::LIST)},
     {"print", optional_argument, 0, static_cast<int>(OptionType::PRINT)},
+#endif
     {"since", required_argument, 0, static_cast<int>(OptionType::SINCE)},
     {"until", required_argument, 0, static_cast<int>(OptionType::UNTIL)},
     {"fd", no_argument, 0, static_cast<int>(OptionType::FD)},
@@ -1052,13 +1054,28 @@ DumpStatus DumpImplement::ParseShortCmdOption(int c, DumperOpts &opts, int argc,
         case 'T':
             return SetOptionWithIntegerParam('T', opts.threadId_);
         case 't':
-            return SetOptionWithIntegerParam('t', opts.timeInterval_);
+            return SetTimeIntervalParam(opts);
         case 'n':
             return SetOptionWithShowCount('n', opts.showEventCount_);
         default:
             return HandleDefaultOption(opts, argc, argv);
     }
     return DumpStatus::DUMP_OK;
+}
+
+DumpStatus DumpImplement::SetTimeIntervalParam(DumperOpts &opt)
+{
+    bool supportsTimeInterval = false;
+#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
+    supportsTimeInterval = opt.isDumpMem_;
+#endif
+    if (!supportsTimeInterval) {
+        DUMPER_HILOGE(MODULE_COMMON, "time interval param invalid");
+        SendErrorMessage("time interval param invalid\n");
+        CmdHelp();
+        return DumpStatus::DUMP_HELP;
+    }
+    return SetOptionWithIntegerParam('t', opt.timeInterval_);
 }
 
 DumpStatus DumpImplement::SetShowCount(const std::string &str, int &value)
@@ -1095,16 +1112,6 @@ DumpStatus DumpImplement::SetCmdIntegerParameter(const std::string &str, int &va
 
 void DumpImplement::PrintCommonUsage(std::string& str)
 {
-    if (DumpUtils::IsUserMode()) {
-        std::string substr = "  --mem [pid] -t [timeInterval]  |dump process memory change information,"
-        " press Ctrl+C to stop the export. detail information is stored in /data/log/hidumper/record_mem.txt.\n";
-
-        size_t pos = str.find(substr);
-        if (pos != std::string::npos) {
-            str.erase(pos, substr.length());
-        }
-    }
-
     if (ptrReqCtl_ == nullptr) {
         return;
     }
@@ -1128,10 +1135,12 @@ void DumpImplement::CmdHelp()
         "  -s [SA0 SA1]                |system abilities labeled \"SA0\" and \"SA1\"\n"
         "  -s [SA] -a ['-h']           |system ability labeled \"SA\" with arguments \"-h\" specified\n"
         "  -e                          |faultlogs of crash history\n"
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
         "  -e --list [process_name] [-n num] [--since timestamp] [--until timestamp]  |dump list of abnormal exits\n"
         "  -e --print [process_name] [-n num] [--since timestamp] [--until timestamp]  |dump faultlogs of abnormal"
         " exits\n"
         "  -e --print record_id        |dump faultlogs of the specified record\n"
+#endif
         "  --net [pid]                 |dump network information; if pid is specified,"
         " dump traffic usage of specified pid\n"
         "  --storage [pid]             |dump storage information; if pid is specified, dump /proc/pid/io\n"
@@ -1145,15 +1154,19 @@ void DumpImplement::CmdHelp()
         "  --mem [pid] [--prune]       |dump memory usage of total; dump memory usage of specified"
         " pid if pid was specified; dump simplified memory information if prune is specified and not support"
         " dumped simplified memory information of specified pid\n"
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
         "  --mem [pid] [--show-ashmem]   |show ashmem info when dumping memory of specified pid\n"
+#endif
         "  --mem [pid] [--show-dmabuf]   |show dmabuf info when dumping memory of specified pid\n"
         #ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
         "  --mem [pid] [--show-gpumem]   |show gpumem info when dumping memory of specified pid\n"
         #endif
         "  --mem [pid] [--show-arktsheap] |show arkts heap info when dumping memory of specified pid\n"
         "  --mem [pid] [--show-leakthread] |show leak thread stack info when dumping memory of specified pid\n"
+#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
         "  --mem [pid] -t [timeInterval]  |dump process memory change information, press Ctrl+C to stop the export."
         " detail information is stored in /data/log/hidumper/record_mem.txt.\n"
+#endif
         "  --zip                       |compress output to /data/log/hidumper\n"
         "  --mem-smaps pid [-v]        |display statistic in /proc/pid/smaps, use -v specify more details\n"
         "  --mem-jsheap pid [-T tid] [--gc] [--leakobj] [--raw] [--single] [--clean]  |triggerGC, dumpHeapSnapshot,"
@@ -1691,12 +1704,6 @@ bool DumpImplement::CheckDumpPermission(DumperOpts& opt)
         SendReleaseAppErrorMessage("--show-leakthread");
         DUMPER_HILOGE(MODULE_COMMON, "ShowLeakThread false isUserMode %{public}d, pid:%{public}d",
             isUserMode, opt.memPid_);
-        return false;
-    }
-    if (opt.isDumpMem_ && opt.timeInterval_ > 0) {
-        SendReleaseVersionErrorMessage("-t");
-        DUMPER_HILOGE(MODULE_COMMON, "Show mem false, isUserMode:%{public}d, pid:%{public}d, timeInterval_:%{public}d",
-            isUserMode, opt.memPid_, opt.timeInterval_);
         return false;
     }
     return true;

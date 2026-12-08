@@ -808,6 +808,7 @@ HWTEST_F(HiDumperManagerTest, DumpTest040, TestSize.Level0)
     ASSERT_EQ(ret, DumpStatus::DUMP_OK);
 }
 
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
 /**
  * @tc.name: DumpTest041
  * @tc.desc: Test hidumper.
@@ -831,6 +832,7 @@ HWTEST_F(HiDumperManagerTest, DumpTest042, TestSize.Level0)
     std::string str = "hidumper: option requires an argument: since";
     ASSERT_TRUE(HidumperTestUtils::GetInstance().IsExistInCmdResult(cmd, str));
 }
+#endif
 
 /**
  * @tc.name: DumpTest043
@@ -1350,7 +1352,9 @@ HWTEST_F(HiDumperManagerTest, MemDetailDumpTest001, TestSize.Level0)
     };
     int argc = sizeof(argv) / sizeof(argv[0]) - 1;
     int ret = GetDumpResult(argc, argv);
-#ifdef IS_EMULATOR
+#if !defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE)
+    ASSERT_EQ(ret, DumpStatus::DUMP_INVALID_ARG);
+#elif defined(IS_EMULATOR)
     ASSERT_EQ(ret, DumpStatus::DUMP_FAIL);
 #else
     ASSERT_EQ(ret, DumpStatus::DUMP_OK);

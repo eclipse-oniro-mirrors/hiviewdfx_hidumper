@@ -87,6 +87,22 @@ void HidumperDumpersTest::GetDumperVariable()
     g_config = std::make_shared<DumpCfg>();
 }
 
+static DumpStatus ParseTimeIntervalCommand(
+    std::vector<std::string> &args, std::shared_ptr<DumperParameter> &dumpParameter)
+{
+    std::vector<char *> argv;
+    argv.reserve(args.size());
+    for (auto &arg : args) {
+        argv.push_back(const_cast<char *>(arg.c_str()));
+    }
+
+    std::vector<std::u16string> requestArgs;
+    std::shared_ptr<RawParam> rawParam = std::make_shared<RawParam>(0, 1, 0, requestArgs, -1);
+    dumpParameter = std::make_shared<DumperParameter>();
+    return DumpImplement::GetInstance().InitHandle(
+        static_cast<int>(argv.size()), argv.data(), rawParam, dumpParameter);
+}
+
 void HidumperDumpersTest::HandleDumperExcute(std::string dumperType)
 {
     std::shared_ptr<HidumperExecutor> dumper = std::make_shared<FileStreamDumper>();
@@ -467,6 +483,57 @@ HWTEST_F(HidumperDumpersTest, MemoryDumperTest004, TestSize.Level1)
     memoryDumper->timeInterval_ = 1;
     int res = memoryDumper->Execute();
     ASSERT_EQ(res, DumpStatus::DUMP_OK);
+}
+
+/**
+ * @tc.name: SetTimeIntervalParam_001
+ * @tc.desc: Verify periodic memory recording requires both build macros.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, SetTimeIntervalParam_001, TestSize.Level1)
+{
+    constexpr int32_t TIME_INTERVAL = 1;
+    std::vector<std::string> args = {"hidumper", "--mem", "1", "-t", std::to_string(TIME_INTERVAL)};
+    std::shared_ptr<DumperParameter> dumpParameter;
+    DumpStatus ret = ParseTimeIntervalCommand(args, dumpParameter);
+
+#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
+    ASSERT_EQ(ret, DumpStatus::DUMP_OK);
+    ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, TIME_INTERVAL);
+#else
+    ASSERT_EQ(ret, DumpStatus::DUMP_HELP);
+    ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, 0);
+#endif
+}
+
+/**
+ * @tc.name: SetTimeIntervalParam_002
+ * @tc.desc: Verify that a command without time-interval support rejects -t.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, SetTimeIntervalParam_002, TestSize.Level1)
+{
+    std::vector<std::string> args = {"hidumper", "--cpufreq", "-t", "1"};
+    std::shared_ptr<DumperParameter> dumpParameter;
+    DumpStatus ret = ParseTimeIntervalCommand(args, dumpParameter);
+
+    ASSERT_EQ(ret, DumpStatus::DUMP_HELP);
+    ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, 0);
+}
+
+/**
+ * @tc.name: SetTimeIntervalParam_003
+ * @tc.desc: Verify that -t before --mem is rejected as an invalid command format.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, SetTimeIntervalParam_003, TestSize.Level1)
+{
+    std::vector<std::string> args = {"hidumper", "-t", "1", "--mem", "1"};
+    std::shared_ptr<DumperParameter> dumpParameter;
+    DumpStatus ret = ParseTimeIntervalCommand(args, dumpParameter);
+
+    ASSERT_EQ(ret, DumpStatus::DUMP_HELP);
+    ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, 0);
 }
 /**
  * @tc.name: MemoryDumperTest005
@@ -1170,7 +1237,11 @@ HWTEST_F(HidumperDumpersTest, EventDumperTest001, TestSize.Level1)
     std::vector<std::u16string> args;
     std::shared_ptr<RawParam> rawParam = std::make_shared<RawParam>(0, 1, 0, args, -1);
     int ret = DumpImplement::GetInstance().Main(argc, argv, rawParam);
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
     ASSERT_EQ(ret, DumpStatus::DUMP_OK);
+#else
+    ASSERT_EQ(ret, DumpStatus::DUMP_INVALID_ARG);
+#endif
 }
 
 /**
@@ -1196,9 +1267,14 @@ HWTEST_F(HidumperDumpersTest, EventDumperTest002, TestSize.Level1)
     std::vector<std::u16string> args;
     std::shared_ptr<RawParam> rawParam = std::make_shared<RawParam>(0, 1, 0, args, -1);
     int ret = DumpImplement::GetInstance().Main(argc, argv, rawParam);
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
     ASSERT_EQ(ret, DumpStatus::DUMP_OK);
+#else
+    ASSERT_EQ(ret, DumpStatus::DUMP_INVALID_ARG);
+#endif
 }
 
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
 /**
  * @tc.name: EventDumperTest003
  * @tc.desc: Test EventDumperTest003
@@ -1224,6 +1300,7 @@ HWTEST_F(HidumperDumpersTest, EventDumperTest003, TestSize.Level1)
     int ret = DumpImplement::GetInstance().Main(argc, argv, rawParam);
     ASSERT_EQ(ret, DumpStatus::DUMP_INVALID_ARG);
 }
+#endif
 
 /**
  * @tc.name: EventDumperTest004
@@ -1242,9 +1319,14 @@ HWTEST_F(HidumperDumpersTest, EventDumperTest004, TestSize.Level1)
     std::vector<std::u16string> args;
     std::shared_ptr<RawParam> rawParam = std::make_shared<RawParam>(0, 1, 0, args, -1);
     int ret = DumpImplement::GetInstance().Main(argc, argv, rawParam);
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
     ASSERT_EQ(ret, DumpStatus::DUMP_OK);
+#else
+    ASSERT_EQ(ret, DumpStatus::DUMP_INVALID_ARG);
+#endif
 }
 
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
 /**
  * @tc.name: EventDumperTest005
  * @tc.desc: Test EventDumperTest005
@@ -1265,6 +1347,7 @@ HWTEST_F(HidumperDumpersTest, EventDumperTest005, TestSize.Level1)
     int ret = DumpImplement::GetInstance().Main(argc, argv, rawParam);
     ASSERT_EQ(ret, DumpStatus::DUMP_INVALID_ARG);
 }
+#endif
 
 /**
  * @tc.name: ArkwebJsHeapDumperTest001

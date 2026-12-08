@@ -153,6 +153,8 @@ The procedure is as follows:
 
 16. Run the **hidumper --mem [pid] [--prune] [--show-ashmem] [--show-dmabuf] [--show-gpumem] [--show-leakthread]** command to obtain all memory usage information of the process whose PID has been specified; If --prune is specified, export simplified memory information quickly; By specified the specific PID and time, the memory change information of PID can be printed out.If the --show-ashmem option is specified, detailed information regarding ashmem usage will be appended to the output. For application processes, when the --show-dmabuf flag is enabled, comprehensive details pertaining to DMA memory will be additionally printed. If the --show-gpumem option is specified, then the GPU details are printed. If the --show-leakthread option is specified, the leaked thread stack information of the specified application process is appended below the memory usage output (only supported for application processes, and a debug-signed application is required in user mode).
 
+    The `--show-ashmem` option is available only when `HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE` is defined. The `-t timeInterval` option is available only when both `HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE` and `HIDUMPER_BUILD_VARIANT_ROOT` are defined.
+
     ```
     hidumper --mem
     hidumper --mem 1024

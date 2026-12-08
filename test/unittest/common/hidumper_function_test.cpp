@@ -29,7 +29,9 @@
  *     libhidumperplugin_impl.z.so and the closed-source leak-detector companions.
  *
  * The expected behaviour of a case is chosen by a two-axis oracle:
- *   axis 1 (build time) : HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE / HIDUMPER_HIVIEWDFX_HIVIEW_ENABLE
+ *   axis 1 (build time) : HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE /
+ *                         HIDUMPER_HIVIEWDFX_HIVIEW_ENABLE /
+ *                         HIDUMPER_BUILD_VARIANT_ROOT
  *                         decide whether a capability is compiled into hidumper at all;
  *   axis 2 (run time)   : const.product.software.version decides whether the closed-source
  *                         companions that consume hidumper output (snapshot migration) exist.
@@ -110,6 +112,49 @@ HWTEST_F(HidumperFunctionTest, Help_Basic_001, TestSize.Level1)
     ASSERT_FALSE(help.output.empty()) << "-h produced no output at all";
     ASSERT_TRUE(Contains(help, "usage:")) << help.output;
     ASSERT_NE(help.output.find("|help text for the tool"), std::string::npos) << help.output;
+
+    ASSERT_TRUE(Contains(help, "-e                          |faultlogs of crash history")) << help.output;
+    ASSERT_TRUE(Contains(help, "--show-dmabuf")) << help.output;
+
+    const size_t dmabufPos = help.output.find("--show-dmabuf");
+    const size_t arktsHeapPos = help.output.find("--show-arktsheap");
+    const size_t leakThreadPos = help.output.find("--show-leakthread");
+    const size_t zipPos = help.output.find("--zip");
+    ASSERT_NE(arktsHeapPos, std::string::npos) << help.output;
+    ASSERT_NE(leakThreadPos, std::string::npos) << help.output;
+    ASSERT_NE(zipPos, std::string::npos) << help.output;
+    ASSERT_LT(arktsHeapPos, leakThreadPos) << help.output;
+    ASSERT_LT(leakThreadPos, zipPos) << help.output;
+
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
+    ASSERT_TRUE(Contains(help, "-e --list")) << help.output;
+    ASSERT_TRUE(Contains(help, "-e --print [process_name]")) << help.output;
+    ASSERT_TRUE(Contains(help, "-e --print record_id")) << help.output;
+    ASSERT_TRUE(Contains(help, "--show-ashmem")) << help.output;
+    ASSERT_TRUE(Contains(help, "--show-gpumem")) << help.output;
+
+    const size_t ashmemPos = help.output.find("--show-ashmem");
+    const size_t gpumemPos = help.output.find("--show-gpumem");
+    ASSERT_LT(ashmemPos, dmabufPos) << help.output;
+    ASSERT_LT(dmabufPos, gpumemPos) << help.output;
+    ASSERT_LT(gpumemPos, arktsHeapPos) << help.output;
+#else
+    ASSERT_FALSE(Contains(help, "-e --list")) << help.output;
+    ASSERT_FALSE(Contains(help, "-e --print [process_name]")) << help.output;
+    ASSERT_FALSE(Contains(help, "-e --print record_id")) << help.output;
+    ASSERT_FALSE(Contains(help, "--show-ashmem")) << help.output;
+    ASSERT_FALSE(Contains(help, "--show-gpumem")) << help.output;
+    ASSERT_LT(dmabufPos, arktsHeapPos) << help.output;
+#endif
+
+#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
+    ASSERT_TRUE(Contains(help, "-t [timeInterval]")) << help.output;
+    const size_t timeIntervalPos = help.output.find("-t [timeInterval]");
+    ASSERT_LT(leakThreadPos, timeIntervalPos) << help.output;
+    ASSERT_LT(timeIntervalPos, zipPos) << help.output;
+#else
+    ASSERT_FALSE(Contains(help, "-t [timeInterval]")) << help.output;
+#endif
 }
 
 /* ======================================== information clusters ======================================== */
@@ -800,15 +845,15 @@ HWTEST_F(HidumperFunctionTest, Mem_Zip_031, TestSize.Level3)
  * @tc.name: Mem_Record_032
  * @tc.desc: Command: hidumper --mem <pid> -t 1 (background) + hidumper --mem SIGINT
  *           Function: periodic memory recording and its stop path.
- *           Pass with plugin disabled: record_mem.txt carries at least two 'times:' sections with
- *           memory-report content, stops growing after the SIGINT and is removed afterwards.
- *           Pass with plugin enabled: same as plugin-disabled.
- *           Notes: the SIGINT is sent exactly once: a stray SIGINT silently voids the next
- *           recording (known product defect).
+ *           Pass when both build macros are enabled: record_mem.txt carries at least two
+ *           'times:' sections, stops growing after SIGINT and is removed afterwards.
+ *           Pass otherwise: -t is rejected with an argument error and help text, and no
+ *           record_mem.txt file is created.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperFunctionTest, Mem_Record_032, TestSize.Level3)
 {
+#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
     std::string processName;
     int32_t pid = PickUiProcessPid(processName);
     if (pid <= 0) {
@@ -845,10 +890,19 @@ HWTEST_F(HidumperFunctionTest, Mem_Record_032, TestSize.Level3)
         sizeAfterStop = current;
     }
     std::this_thread::sleep_for(std::chrono::seconds(RECORD_STOP_VERIFY_SEC));
-    ASSERT_EQ(FileSize(RECORD_MEM_PATH), sizeAfterStop) << "the recording loop kept writing after --mem SIGINT";
+    ASSERT_EQ(FileSize(RECORD_MEM_PATH), sizeAfterStop) <<
+        "the recording loop kept writing after --mem SIGINT";
     ASSERT_TRUE(Contains(CmdResult{0, ReadFileContent(RECORD_MEM_PATH)}, "Pss")) <<
         "recorded content does not look like a memory report";
     (void)unlink(RECORD_MEM_PATH.c_str());
+#else
+    (void)unlink(RECORD_MEM_PATH.c_str());
+    CmdResult result = RunHidumper("--mem " + std::to_string(INIT_PID) + " -t 1");
+    ASSERT_TRUE(Contains(result, "time interval param invalid")) << result.output;
+    ASSERT_TRUE(Contains(result, "usage:")) << result.output;
+    ASSERT_FALSE(FileExists(RECORD_MEM_PATH)) <<
+        "periodic memory recording was unexpectedly started";
+#endif
 }
 
 /* ================================================= smaps views ================================================= */
@@ -897,51 +951,36 @@ HWTEST_F(HidumperFunctionTest, Smaps_Verbose_034, TestSize.Level3)
  * @tc.name: MemDetail_Ashmem_035
  * @tc.desc: Command: hidumper --mem <hap pid> --show-ashmem
  *           Function: per-descriptor ashmem detail of the own application.
- *           Pass on emulator: only the unsupported message is printed (the capability is
- *           macro-gated out in ValidateDumpOptions; no help text).
- *           Pass with plugin disabled: judged success directly.
- *           Pass with plugin enabled: the [memory] report carries data below and the 'Total
- *           Ashmem:' header carries the per-descriptor data below (the HAP holds ashmem, verified:
- *           Total Ashmem:384 kB).
- *           Notes: --show-ashmem is not adapted on RK3568 yet: the kernel exports the legacy header
- *           'Process name Process ID fd ashmem_name size' and no 'Total ashmem  of' overview while
- *           the parser only recognizes 'Process_name' (parse_ashmem_info.cpp:83, product defect
- *           candidate #5), so no Ashmem section can appear there.
+ *           Pass with plugin disabled: the option is rejected during argument parsing and no
+ *           Ashmem detail is produced.
+ *           Pass on emulator with plugin enabled: the unsupported message is printed without help.
+ *           Pass on other plugin-enabled devices: the memory report carries ashmem details.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperFunctionTest, MemDetail_Ashmem_035, TestSize.Level3)
 {
-#ifdef IS_EMULATOR
-    /* Emulator build: the flag is rejected in ValidateDumpOptions with the sole message and
-     * without the help text; no ashmem section may appear. */
-    CmdResult emuResult = RunHidumper("--mem " + std::to_string(INIT_PID) + " --show-ashmem");
-    ASSERT_TRUE(Contains(emuResult, ERR_EMULATOR_UNSUPPORTED)) << emuResult.output;
-    ASSERT_EQ(emuResult.output.find("|help text for the tool"), std::string::npos) << emuResult.output;
-    return;
-#endif
-    if (!PLUGIN_ENABLED) {
-        /* Reserved (RK3568/board): --show-ashmem is not adapted on this image yet - the kernel
-         * exports the legacy header "Process name Process ID fd ashmem_name size" and no
-         * "Total ashmem  of" overview while the parser only recognizes "Process_name"
-         * (parse_ashmem_info.cpp:83, product defect candidate #5) - so no Ashmem section can
-         * be produced; judged success directly per the reservation rule. */
-        GTEST_SUCCEED();
-        return;
-    }
+#if !defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE)
+    CmdResult result = RunHidumper("--mem " + std::to_string(INIT_PID) + " --show-ashmem");
+    ASSERT_TRUE(Contains(result, "option pid missed") || Contains(result, "invalid arg")) << result.output;
+    ASSERT_FALSE(Contains(result, "Total Ashmem:")) << result.output;
+#elif defined(IS_EMULATOR)
+    CmdResult result = RunHidumper("--mem " + std::to_string(INIT_PID) + " --show-ashmem");
+    ASSERT_TRUE(Contains(result, ERR_EMULATOR_UNSUPPORTED)) << result.output;
+    ASSERT_EQ(result.output.find("|help text for the tool"), std::string::npos) << result.output;
+#else
     if (!FuncTestHapAvailable()) {
         GTEST_SKIP() << "the dedicated target HAP is unavailable in this environment "
                         "(neither installed nor pushed to an installable location)";
     }
-    /* Self-built application target: the dedicated HAP holds ashmem regions (verified on the
-     * phone: Total Ashmem:384 kB with per-descriptor rows). */
     int32_t pid = StartFuncTestHap();
-    ASSERT_GT(pid, NO_PID) << "the dedicated target HAP (" << FUNC_TEST_HAP_BUNDLE <<
-                           ") failed to start although it ships with the test resources";
+    ASSERT_GT(pid, NO_PID) << "the dedicated target HAP (" << FUNC_TEST_HAP_BUNDLE
+                           << ") failed to start although it ships with the test resources";
     CmdResult result = RunHidumper("--mem " + std::to_string(pid) + " --show-ashmem");
     ASSERT_TRUE(Contains(result, SECTION_MEMORY)) << result.output;
     ASSERT_TRUE(HasContentBelow(result.output, SECTION_MEMORY)) << result.output;
     ASSERT_TRUE(Contains(result, "Total Ashmem:")) << result.output;
     ASSERT_TRUE(HasContentBelow(result.output, "Total Ashmem:")) << result.output;
+#endif
 }
 
 /**
@@ -1693,22 +1732,20 @@ HWTEST_F(HidumperFunctionTest, Faultlog_View_053, TestSize.Level2)
  * @tc.desc: Command: hidumper -e --list; -e --list -n 1; -e --list <process_name>; -e --list
  * @tc.desc: --since <ts> --until <same ts>
  *           Function: abnormal-exit record list with the documented filters.
- *           Pass with plugin disabled: judged success directly without running any command.
+ *           Pass with plugin disabled: the option is rejected during argument parsing and no
+ *           event query is entered.
  *           Pass with plugin enabled: five documented columns, at least one record row (provisioned
  *           through the HAP crash trigger), -n 1 yields exactly one row, the name filter scopes
  *           every row, an identical --since/--until window yields 'no records found.'.
- *           Notes: the board image has no hisysevent fault pipeline: it writes cppcrash files but
- *           never exit-reason records (verified), so records cannot be triggered there.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperFunctionTest, Faultlog_List_054, TestSize.Level2)
 {
     if (!PLUGIN_ENABLED) {
-        /* Reserved (RK3568/board image): the downstream hisysevent fault pipeline does not exist
-         * there - the image writes cppcrash files but never exit-reason records (verified) - so
-         * -e --list records cannot be triggered on the board at all; judged success directly
-         * without running the command or the costly crash trigger. */
-        GTEST_SUCCEED();
+        CmdResult result = RunHidumper("-e --list");
+        ASSERT_TRUE(Contains(result, "option pid missed") || Contains(result, "invalid arg")) << result.output;
+        ASSERT_FALSE(Contains(result, HINT_NO_RECORDS)) <<
+            "the event query path was unexpectedly entered: " << result.output;
         return;
     }
     if (!FuncTestHapAvailable()) {
@@ -1751,7 +1788,8 @@ HWTEST_F(HidumperFunctionTest, Faultlog_List_054, TestSize.Level2)
  * @tc.name: Faultlog_Print_055
  * @tc.desc: Command: hidumper -e --print; hidumper -e --print -n 1
  *           Function: faultlog content dump with the documented -n filter.
- *           Pass with plugin disabled: judged success directly without running any command.
+ *           Pass with plugin disabled: the option is rejected during argument parsing and no
+ *           event detail query is entered.
  *           Pass with plugin enabled: a faultlog-carrying HAP CppCrash record is ensured; the
  *           [faultlog] section carries content; -n 1 prints exactly one section.
  *           Notes: ambient record types may legitimately carry no faultlog ('this type of record
@@ -1761,9 +1799,11 @@ HWTEST_F(HidumperFunctionTest, Faultlog_List_054, TestSize.Level2)
 HWTEST_F(HidumperFunctionTest, Faultlog_Print_055, TestSize.Level2)
 {
     if (!PLUGIN_ENABLED) {
-        /* Reserved (board image): no hisysevent fault records exist there (verified), so the
-         * record-driven print view cannot be positively populated. */
-        GTEST_SUCCEED();
+        CmdResult result = RunHidumper("-e --print");
+        ASSERT_TRUE(Contains(result, "option pid missed") || Contains(result, "invalid arg")) << result.output;
+        ASSERT_FALSE(Contains(result, SECTION_FAULTLOG)) << result.output;
+        ASSERT_FALSE(Contains(result, HINT_NO_FAULTLOGS)) <<
+            "the event detail path was unexpectedly entered: " << result.output;
         return;
     }
     if (!FuncTestHapAvailable()) {
@@ -1788,7 +1828,8 @@ HWTEST_F(HidumperFunctionTest, Faultlog_Print_055, TestSize.Level2)
  * @tc.name: Faultlog_PrintId_056
  * @tc.desc: Command: hidumper -e --print 999; hidumper -e --print <bundle record id>
  *           Function: print by record id.
- *           Pass with plugin disabled: judged success directly without running any command.
+ *           Pass with plugin disabled: the option is rejected during argument parsing and no
+ *           event detail query is entered.
  *           Pass with plugin enabled: id 999 yields the documented empty diagnostic; a bundle
  *           record with a live faultlog yields the [faultlog] section carrying the log file path
  *           (with the bundle name) and content.
@@ -1799,10 +1840,11 @@ HWTEST_F(HidumperFunctionTest, Faultlog_Print_055, TestSize.Level2)
 HWTEST_F(HidumperFunctionTest, Faultlog_PrintId_056, TestSize.Level2)
 {
     if (!PLUGIN_ENABLED) {
-        /* Reserved (RK3568/board image): the downstream hisysevent fault pipeline does not exist
-         * there (verified), so -e --print records cannot be triggered on the board at all;
-         * judged success directly without running any command. */
-        GTEST_SUCCEED();
+        CmdResult result = RunHidumper("-e --print " + std::to_string(UNKNOWN_RECORD_ID));
+        ASSERT_TRUE(Contains(result, "option pid missed") || Contains(result, "invalid arg")) << result.output;
+        ASSERT_FALSE(Contains(result, SECTION_FAULTLOG)) << result.output;
+        ASSERT_FALSE(Contains(result, HINT_NO_FAULTLOGS)) <<
+            "the event detail path was unexpectedly entered: " << result.output;
         return;
     }
     CmdResult unknown = RunHidumper("-e --print " + std::to_string(UNKNOWN_RECORD_ID));

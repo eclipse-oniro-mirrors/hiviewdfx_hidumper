@@ -31,8 +31,8 @@ hidumper 的快照类命令（`--mem-jsheap` / `--mem-heap --native|--kotlin|--j
   napi 模块（jscrash "Cannot read property start of undefined"）。
 - **通用测试证书双端可装**：hapsigner dist 材料签名的 HAP 在 OpenHarmony 板（RK3568）与
   商用 log 版手机（SCA-AL00）均 `bm install` 成功（实证 2026-10-20）。
-- **RK 无 hisysevent fault 管道**：以测试命令触发崩溃后 cppcrash 文件生成，但 `-e --list` 始终
-  "no records found."（AppExitReason 记录缺失）→ UT 对该情形断言空态诊断而非跳过。
+- **功能宏关闭时的命令隔离**：`-e --list` 和 `-e --print` 在参数解析阶段被拒绝，
+  不再以空事件记录作为测试结果；单独 `-e` 仍用于验证 faultlog 文件查看。
 
 ## 构建（GN，仓内正式路径）
 
