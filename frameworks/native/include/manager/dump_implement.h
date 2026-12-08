@@ -166,6 +166,7 @@ private:
     DumpStatus SetLeakobjParam(DumperOpts &opt);
     DumpStatus SetCleanParam(DumperOpts &opt);
     DumpStatus SetHeapCombineParam(DumperOpts &opt);
+    DumpStatus SetTimeIntervalParam(DumperOpts &opt);
     DumpStatus SetEventParam(DumperOpts &opts, const std::string& param);
     void SetZipTitle(const std::shared_ptr<HidumperExecutor>& executor,
         const std::shared_ptr<DumperParameter>& dumpParameter);

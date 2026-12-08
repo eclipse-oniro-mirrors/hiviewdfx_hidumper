@@ -47,6 +47,14 @@ config("module_private_config") {
   ]
 
   cflags_cc = [ "-DDUMP_TEST_MODE" ]
+
+  defines = []
+  if (hidumper_hiviewdfx_plugin_enable) {
+    defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
+  }
+  if (build_variant == "root") {
+    defines += [ "HIDUMPER_BUILD_VARIANT_ROOT" ]
+  }
 }
 
 ##############################unittest##########################################
@@ -143,9 +151,6 @@ ohos_unittest("HidumperDumpersTest") {
   if (hidumper_ability_runtime_enable) {
     external_deps += [ "ability_runtime:app_manager" ]
     defines += [ "HIDUMPER_ABILITY_RUNTIME_ENABLE" ]
-  }
-  if (hidumper_hiviewdfx_plugin_enable) {
-    defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
   }
 }
 
@@ -265,9 +270,6 @@ ohos_unittest("MemoryDumperTest") {
     external_deps += [ "ability_runtime:app_manager" ]
     defines += [ "HIDUMPER_ABILITY_RUNTIME_ENABLE" ]
   }
-  if (hidumper_hiviewdfx_plugin_enable) {
-    defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
-  }
 }
 
 ohos_unittest("HidumperMemoryTest") {
@@ -300,9 +302,6 @@ ohos_unittest("HidumperMemoryTest") {
   defines = []
   if (hidumper_report_memmgr) {
     defines += [ "HIDUMPER_MEMMGR_ENABLE" ]
-  }
-  if (hidumper_hiviewdfx_plugin_enable) {
-    defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
   }
   cflags = [
     "-Dprivate=public",  #allow test code access private members
@@ -432,9 +431,6 @@ ohos_unittest("HidumperManagerTest") {
   if (hidumper_hiviewdfx_hiview_enable) {
     defines += [ "HIDUMPER_HIVIEWDFX_HIVIEW_ENABLE" ]
   }
-  if (hidumper_hiviewdfx_plugin_enable) {
-    defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
-  }
   if (is_emulator) {
     defines += [ "IS_EMULATOR" ]
   }
@@ -509,9 +505,6 @@ ohos_unittest("HidumperClientTest") {
   ]
 
   defines = []
-  if (hidumper_hiviewdfx_plugin_enable) {
-    defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
-  }
   if (is_emulator) {
     defines += [ "IS_EMULATOR" ]
   }
@@ -636,9 +629,6 @@ ohos_unittest("HidumperFunctionTest") {
   defines = []
   if (hidumper_hiviewdfx_hiview_enable) {
     defines += [ "HIDUMPER_HIVIEWDFX_HIVIEW_ENABLE" ]
-  }
-  if (hidumper_hiviewdfx_plugin_enable) {
-    defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
   }
   if (is_emulator) {
     defines += [ "IS_EMULATOR" ]
