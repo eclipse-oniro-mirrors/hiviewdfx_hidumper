@@ -90,12 +90,12 @@ public:
     // Create the pipe and start the draining thread. Returns false when the
     // relay cannot be used, in which case the caller keeps the old behaviour.
     bool Start();
-    // Write end handed to the remote SA. Owned by this object, never by the caller.
+    // Local producer/write end handed to the remote SA. The remote side receives a duplicate.
     int GetProducerFd() const;
     // Queue hidumper_service own output (section headers) into the pipe so that
     // the output fd keeps a single writer and the ordering stays deterministic.
     bool Write(const std::string &data);
-    // Close the write end, wait for the draining thread, then release the pipe.
+    // Close the local producer fd, wait for the draining thread, then release the pipe.
     void Finish();
     uint64_t GetRelayedBytes() const;
     // True once writing to the caller fd failed, for example because grep exited.
@@ -110,18 +110,21 @@ private:
     bool DrainOnce(char *buf, size_t cap, int32_t &idleMs, int32_t &closingMs);
     bool CountIdleOnce(int32_t &idleMs);
     bool ForwardChunk(char *buf, size_t cap);
-    void CloseWriteEnd();
-    void CloseReadEnd();
+    // Close only the local producer fd under writeMutex_. A remote SA's duplicate is not closed here.
+    void ProducerFdClosing();
+    // Close the read fd used by the drain thread. Remaining writers get EPIPE.
+    void DrainFdClosing();
     static bool WriteFully(int fd, const char *buf, size_t len);
-    static void CloseFd(int &fd);
+    // Close an FDTAG-owned fd and set the reference to -1. Safe to call repeatedly.
+    static void OwnedFdClosing(int &fd);
 
     int outFd_ {-1};
     int readFd_ {-1};
     int writeFd_ {-1};
     bool started_ {false};
     std::atomic<bool> broken_ {false};
-    // Set by Finish() after our write end is closed, i.e. once EOF became reachable.
-    std::atomic<bool> closing_ {false};
+    // Set by Finish() after the local producer fd is closed, enabling the bounded EOF wait.
+    std::atomic<bool> relayClosing_ {false};
     std::atomic<bool> producerLeak_ {false};
     std::atomic<uint64_t> relayed_ {0};
     pthread_t worker_ {};
