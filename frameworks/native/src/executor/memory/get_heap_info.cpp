@@ -33,6 +33,10 @@ OHOS::sptr<OHOS::AppExecFwk::IAppMgr> GetHeapInfo::GetAppManagerInstance()
 {
     OHOS::sptr<OHOS::ISystemAbilityManager> systemAbilityManager =
         OHOS::SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    if (systemAbilityManager == nullptr) {
+        DUMPER_HILOGE(MODULE_SERVICE, "GetHeapInfo: GetSystemAbilityManager failed.");
+        return nullptr;
+    }
     OHOS::sptr<OHOS::IRemoteObject> appObject = systemAbilityManager->GetSystemAbility(OHOS::APP_MGR_SERVICE_ID);
 #ifdef HIDUMPER_UNITTEST // for mock test
     DUMPER_HILOGE(MODULE_SERVICE, "set GetAppManagerInstance return nullptr.");
