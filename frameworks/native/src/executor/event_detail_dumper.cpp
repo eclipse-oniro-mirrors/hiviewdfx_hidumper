@@ -15,6 +15,7 @@
 #include "executor/event_detail_dumper.h"
 #include "dump_utils.h"
 #include "common/dumper_constant.h"
+#include <climits>
 
 using namespace std;
 namespace OHOS {
@@ -93,12 +94,23 @@ EventDumpResult EventDetailDumper::QueryFaultEvents()
 
 std::vector<std::string> EventDetailDumper::FilterLogPaths()
 {
+    static const std::string allowedPrefix = "/data/log/faultlog/faultlogger/";
     std::vector<std::string> logPaths;
     for (const auto &event : events_) {
         std::string value;
-        if (event.GetParamValue("LOG_PATH", value) == 0) {
-            logPaths.emplace_back(value);
+        if (event.GetParamValue("LOG_PATH", value) != 0) {
+            continue;
         }
+        char resolved[PATH_MAX] = {0};
+        if (realpath(value.c_str(), resolved) == nullptr) {
+            DUMPER_HILOGW(MODULE_COMMON, "LOG_PATH resolve failed, path:%{public}s", value.c_str());
+            continue;
+        }
+        if (std::string(resolved).rfind(allowedPrefix, 0) != 0) {
+            DUMPER_HILOGW(MODULE_COMMON, "LOG_PATH outside faultlog dir rejected, path:%{public}s", resolved);
+            continue;
+        }
+        logPaths.emplace_back(resolved);
     }
     if (showEventCount_ > 0 && logPaths.size() > static_cast<size_t>(showEventCount_)) {
         logPaths.resize(static_cast<size_t>(showEventCount_));

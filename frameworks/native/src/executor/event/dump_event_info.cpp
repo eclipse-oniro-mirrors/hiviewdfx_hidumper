@@ -14,6 +14,7 @@
  */
 
 #include <cstdint>
+#include <cinttypes>
 
 #include "common/dumper_constant.h"
 #include "executor/event/dump_event_info.h"
@@ -39,8 +40,18 @@ static const std::unordered_set<std::string> FAULTEVENTSET = {
     "JsError", "CppCrash", "ThreadBlock6S", "AppInputBlock", "LifecycleTimeout"
 };
 
+static const std::unordered_set<int64_t> TRUSTED_PK_REPORTERS = {
+    1096, // ressched
+    5523  // foundation (AppMgrService)
+};
+
 static bool IsPkEventCandidate(const HiSysEventRecord &event, const EventQueryParam &param, int64_t &killId)
 {
+    if (TRUSTED_PK_REPORTERS.find(event.GetUid()) == TRUSTED_PK_REPORTERS.end()) {
+        DUMPER_HILOGW(MODULE_SERVICE, "untrusted PROCESS_KILL reporter rejected, uid:%{public}" PRId64,
+            event.GetUid());
+        return false;
+    }
     std::string processName;
     std::string eventId;
     if (event.GetParamValue("PROCESS_NAME", processName) != 0 ||
