@@ -256,6 +256,16 @@ bool Contains(const CmdResult &result, const std::string &needle)
     return result.output.find(needle) != std::string::npos;
 }
 
+bool IsUserModeDevice()
+{
+    CmdResult result = RunShell("param get const.debuggable", CMD_TIMEOUT_SEC);
+    std::string value = result.output;
+    value.erase(0, value.find_first_not_of(" \t\r\n"));
+    size_t last = value.find_last_not_of(" \t\r\n");
+    value.erase(last == std::string::npos ? 0 : last + 1);
+    return value == "0";
+}
+
 bool HasContentBelow(const std::string &output, const std::string &header)
 {
     size_t pos = output.find(header);

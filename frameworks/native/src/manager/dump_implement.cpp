@@ -1066,11 +1066,12 @@ DumpStatus DumpImplement::ParseShortCmdOption(int c, DumperOpts &opts, int argc,
 DumpStatus DumpImplement::SetTimeIntervalParam(DumperOpts &opt)
 {
     bool supportsTimeInterval = false;
-#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
-    supportsTimeInterval = opt.isDumpMem_;
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
+    supportsTimeInterval = opt.isDumpMem_ && !DumpUtils::IsUserMode();
 #endif
     if (!supportsTimeInterval) {
-        DUMPER_HILOGE(MODULE_COMMON, "time interval param invalid");
+        DUMPER_HILOGE(MODULE_COMMON, "time interval param invalid, isUserMode:%{public}d, pid:%{public}d",
+            DumpUtils::IsUserMode(), opt.memPid_);
         SendErrorMessage("time interval param invalid\n");
         CmdHelp();
         return DumpStatus::DUMP_HELP;
@@ -1112,6 +1113,16 @@ DumpStatus DumpImplement::SetCmdIntegerParameter(const std::string &str, int &va
 
 void DumpImplement::PrintCommonUsage(std::string& str)
 {
+    if (DumpUtils::IsUserMode()) {
+        std::string substr = "  --mem [pid] -t [timeInterval]  |dump process memory change information,"
+        " press Ctrl+C to stop the export. detail information is stored in /data/log/hidumper/record_mem.txt.\n";
+
+        size_t pos = str.find(substr);
+        if (pos != std::string::npos) {
+            str.erase(pos, substr.length());
+        }
+    }
+
     if (ptrReqCtl_ == nullptr) {
         return;
     }
@@ -1163,7 +1174,7 @@ void DumpImplement::CmdHelp()
         #endif
         "  --mem [pid] [--show-arktsheap] |show arkts heap info when dumping memory of specified pid\n"
         "  --mem [pid] [--show-leakthread] |show leak thread stack info when dumping memory of specified pid\n"
-#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
         "  --mem [pid] -t [timeInterval]  |dump process memory change information, press Ctrl+C to stop the export."
         " detail information is stored in /data/log/hidumper/record_mem.txt.\n"
 #endif

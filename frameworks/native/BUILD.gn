@@ -143,10 +143,6 @@ ohos_source_set("dump_main") {
     defines += [ "HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE" ]
   }
 
-  if (build_variant == "root") {
-    defines += [ "HIDUMPER_BUILD_VARIANT_ROOT" ]
-  }
-
   if (hidumper_netmanager_base_enable) {
     external_deps += [ "netmanager_base:net_stats_manager_if" ]
     defines += [ "HIDUMPER_NETMANAGER_BASE_ENABLE" ]
