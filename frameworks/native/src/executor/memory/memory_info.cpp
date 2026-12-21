@@ -1139,6 +1139,10 @@ uint64_t MemoryInfo::GetProcValue(const int32_t &pid, const string& key)
         return 0;
     }
     int number = 0;
+    if (value.size() < 3) { // 3: ' kB'
+        DUMPER_HILOGE(MODULE_COMMON, "GetProcValue value too short, size: %{public}zu", value.size());
+        return 0;
+    }
     value = value.substr(0, value.size() - 3); // 3: ' kB'
     if (value.find_last_of(' ') != std::string::npos) {
         value = value.substr(value.find_last_of(' ') + 1);
