@@ -301,6 +301,10 @@ CmdResult RunHidumper(const std::string &args);
 
 bool Contains(const CmdResult &result, const std::string &needle);
 
+/* Probes the device build type the same way the product does (DumpUtils::IsUserMode):
+ * reads const.debuggable; "0" means user (release) mode, anything else is debug mode. */
+bool IsUserModeDevice();
+
 /* Universal "header carries data below" check: at least one non-blank content line follows
  * the line containing the header needle. This is the review-agreed minimal oracle for the
  * interface family - the command answered and its report is well formed. */

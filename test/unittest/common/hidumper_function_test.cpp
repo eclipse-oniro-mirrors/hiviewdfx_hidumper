@@ -30,10 +30,10 @@
  *
  * The expected behaviour of a case is chosen by a two-axis oracle:
  *   axis 1 (build time) : HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE /
- *                         HIDUMPER_HIVIEWDFX_HIVIEW_ENABLE /
- *                         HIDUMPER_BUILD_VARIANT_ROOT
+ *                         HIDUMPER_HIVIEWDFX_HIVIEW_ENABLE
  *                         decide whether a capability is compiled into hidumper at all;
- *   axis 2 (run time)   : const.product.software.version decides whether the closed-source
+ *   axis 2 (run time)   : const.debuggable (user mode, see IsUserModeDevice) gates -t;
+ *                         const.product.software.version decides whether the closed-source
  *                         companions that consume hidumper output (snapshot migration) exist.
  * A third step probes whether the hardware/process state can physically exercise the capability
  * (GPU-holding process, ":render" process, the dedicated target HAP). Probing failures SKIP,
@@ -147,11 +147,15 @@ HWTEST_F(HidumperFunctionTest, Help_Basic_001, TestSize.Level1)
     ASSERT_LT(dmabufPos, arktsHeapPos) << help.output;
 #endif
 
-#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
-    ASSERT_TRUE(Contains(help, "-t [timeInterval]")) << help.output;
-    const size_t timeIntervalPos = help.output.find("-t [timeInterval]");
-    ASSERT_LT(leakThreadPos, timeIntervalPos) << help.output;
-    ASSERT_LT(timeIntervalPos, zipPos) << help.output;
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
+    if (IsUserModeDevice()) {
+        ASSERT_FALSE(Contains(help, "-t [timeInterval]")) << help.output;
+    } else {
+        ASSERT_TRUE(Contains(help, "-t [timeInterval]")) << help.output;
+        const size_t timeIntervalPos = help.output.find("-t [timeInterval]");
+        ASSERT_LT(leakThreadPos, timeIntervalPos) << help.output;
+        ASSERT_LT(timeIntervalPos, zipPos) << help.output;
+    }
 #else
     ASSERT_FALSE(Contains(help, "-t [timeInterval]")) << help.output;
 #endif
@@ -845,15 +849,21 @@ HWTEST_F(HidumperFunctionTest, Mem_Zip_031, TestSize.Level3)
  * @tc.name: Mem_Record_032
  * @tc.desc: Command: hidumper --mem <pid> -t 1 (background) + hidumper --mem SIGINT
  *           Function: periodic memory recording and its stop path.
- *           Pass when both build macros are enabled: record_mem.txt carries at least two
- *           'times:' sections, stops growing after SIGINT and is removed afterwards.
- *           Pass otherwise: -t is rejected with an argument error and help text, and no
- *           record_mem.txt file is created.
+ *           Pass when the plugin is compiled in and the device is not in user mode:
+ *           record_mem.txt carries at least two 'times:' sections, stops growing after
+ *           SIGINT and is removed afterwards.
+ *           Pass with plugin disabled: -t is rejected with an argument error and help text,
+ *           and no record_mem.txt file is created.
+ *           Notes: user-mode devices skip here; the runtime rejection path is covered by
+ *           Mem_Record_033.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperFunctionTest, Mem_Record_032, TestSize.Level3)
 {
-#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
+    if (IsUserModeDevice()) {
+        GTEST_SKIP() << "user device rejects -t, rejection covered by Mem_Record_033";
+    }
     std::string processName;
     int32_t pid = PickUiProcessPid(processName);
     if (pid <= 0) {
@@ -890,8 +900,7 @@ HWTEST_F(HidumperFunctionTest, Mem_Record_032, TestSize.Level3)
         sizeAfterStop = current;
     }
     std::this_thread::sleep_for(std::chrono::seconds(RECORD_STOP_VERIFY_SEC));
-    ASSERT_EQ(FileSize(RECORD_MEM_PATH), sizeAfterStop) <<
-        "the recording loop kept writing after --mem SIGINT";
+    ASSERT_EQ(FileSize(RECORD_MEM_PATH), sizeAfterStop) << "the recording loop kept writing after --mem SIGINT";
     ASSERT_TRUE(Contains(CmdResult{0, ReadFileContent(RECORD_MEM_PATH)}, "Pss")) <<
         "recorded content does not look like a memory report";
     (void)unlink(RECORD_MEM_PATH.c_str());
@@ -900,9 +909,34 @@ HWTEST_F(HidumperFunctionTest, Mem_Record_032, TestSize.Level3)
     CmdResult result = RunHidumper("--mem " + std::to_string(INIT_PID) + " -t 1");
     ASSERT_TRUE(Contains(result, "time interval param invalid")) << result.output;
     ASSERT_TRUE(Contains(result, "usage:")) << result.output;
-    ASSERT_FALSE(FileExists(RECORD_MEM_PATH)) <<
-        "periodic memory recording was unexpectedly started";
+    ASSERT_FALSE(FileExists(RECORD_MEM_PATH)) << "periodic memory recording was unexpectedly started";
 #endif
+}
+
+/**
+ * @tc.name: Mem_Record_033
+ * @tc.desc: Command: hidumper --mem <init pid> -t 1 on a user-mode device.
+ *           Function: runtime user-mode rejection of the periodic memory recording.
+ *           Pass in user mode with the plugin compiled in: -t is rejected with the same
+ *           argument error and help text as in plugin-disabled builds, and no
+ *           record_mem.txt file is created.
+ *           Notes: skips on non-user devices (functional path covered by Mem_Record_032)
+ *           and in plugin-disabled builds (argument-error rejection covered by Mem_Record_032).
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperFunctionTest, Mem_Record_033, TestSize.Level3)
+{
+#ifndef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
+    GTEST_SKIP() << "the runtime user-mode gate requires the memory plugin build";
+#endif
+    if (!IsUserModeDevice()) {
+        GTEST_SKIP() << "this device is not in user mode, functional path covered by Mem_Record_032";
+    }
+    (void)unlink(RECORD_MEM_PATH.c_str());
+    CmdResult result = RunHidumper("--mem " + std::to_string(INIT_PID) + " -t 1");
+    ASSERT_TRUE(Contains(result, "time interval param invalid")) << result.output;
+    ASSERT_TRUE(Contains(result, "usage:")) << result.output;
+    ASSERT_FALSE(FileExists(RECORD_MEM_PATH)) << "periodic memory recording was unexpectedly started";
 }
 
 /* ================================================= smaps views ================================================= */

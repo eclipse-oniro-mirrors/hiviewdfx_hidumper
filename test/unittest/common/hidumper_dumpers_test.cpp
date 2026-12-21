@@ -31,6 +31,7 @@
 #include "util/config_utils.h"
 #include "util/string_utils.h"
 #include "manager/dump_implement.h"
+#include "dump_utils.h"
 #undef private
 
 using namespace std;
@@ -487,7 +488,7 @@ HWTEST_F(HidumperDumpersTest, MemoryDumperTest004, TestSize.Level1)
 
 /**
  * @tc.name: SetTimeIntervalParam_001
- * @tc.desc: Verify periodic memory recording requires both build macros.
+ * @tc.desc: Verify periodic memory recording is gated by runtime user mode.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperDumpersTest, SetTimeIntervalParam_001, TestSize.Level1)
@@ -497,9 +498,14 @@ HWTEST_F(HidumperDumpersTest, SetTimeIntervalParam_001, TestSize.Level1)
     std::shared_ptr<DumperParameter> dumpParameter;
     DumpStatus ret = ParseTimeIntervalCommand(args, dumpParameter);
 
-#if defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE) && defined(HIDUMPER_BUILD_VARIANT_ROOT)
-    ASSERT_EQ(ret, DumpStatus::DUMP_OK);
-    ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, TIME_INTERVAL);
+#ifdef HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE
+    if (DumpUtils::IsUserMode()) {
+        ASSERT_EQ(ret, DumpStatus::DUMP_HELP);
+        ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, 0);
+    } else {
+        ASSERT_EQ(ret, DumpStatus::DUMP_OK);
+        ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, TIME_INTERVAL);
+    }
 #else
     ASSERT_EQ(ret, DumpStatus::DUMP_HELP);
     ASSERT_EQ(dumpParameter->GetOpts().timeInterval_, 0);
