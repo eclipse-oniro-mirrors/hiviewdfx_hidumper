@@ -1741,6 +1741,9 @@ bool DumpImplement::CheckDumpHeapMemParameter(int argc, DumperOpts& opt)
         return false;
     }
     DUMPER_HILOGI(MODULE_COMMON, "mem-heap basic check passed, entering ARG-specific check");
+    if (opt.isDumpHeapNative_) {
+        return CheckNativeParameter(opt);
+    }
     if (opt.isDumpHeapArkwebJs_) {
         return CheckArkwebJsParameter(opt);
     }
@@ -1751,6 +1754,17 @@ bool DumpImplement::CheckDumpHeapMemParameter(int argc, DumperOpts& opt)
         return CheckJsvmParameter(opt);
     }
     return true;
+}
+
+bool DumpImplement::CheckNativeParameter(DumperOpts& opt)
+{
+    if (!opt.isDumpHeapMemGc_ && !opt.dumpRawHeap_ && opt.threadId_ == 0) {
+        return true;
+    }
+    DUMPER_HILOGE(MODULE_COMMON, "only --leakobj is supported for native heap");
+    SendErrorMessage("Error [ARGUMENT]: Among optional parameters, only '--leakobj' is allowed for native heap.");
+    SendErrorMessage("Fix: Use 'hidumper --mem-heap <pid> --native [--leakobj]'.");
+    return false;
 }
 
 bool DumpImplement::CheckKmpParameter(DumperOpts& opt)
@@ -1815,6 +1829,12 @@ bool DumpImplement::CheckArkwebJsParameter(DumperOpts& opt)
         DUMPER_HILOGE(MODULE_COMMON, "raw and gc cannot be used together for arkweb-js");
         SendErrorMessage("Error [CONFLICT]: '--raw' and '--gc' cannot be used together with '--arkweb-js'.");
         SendErrorMessage("Fix: Remove either '--raw' or '--gc' from the command.");
+        return false;
+    }
+    if (opt.threadId_ != 0) {
+        DUMPER_HILOGE(MODULE_COMMON, "thread id is not supported for arkweb-js");
+        SendErrorMessage("Error [ARGUMENT]: The thread option '-T <tid>' is not supported with '--arkweb-js'.");
+        SendErrorMessage("Fix: Remove '-T <tid>' from the command.");
         return false;
     }
     int renderPid = opt.dumpHeapArgPid_ > 0 ? opt.dumpHeapArgPid_ : opt.dumpHeapMemPid_;

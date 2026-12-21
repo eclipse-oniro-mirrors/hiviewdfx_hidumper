@@ -145,6 +145,7 @@ private:
     bool CheckShowLeakthreadParameter(DumperOpts& opt);
     bool IsApplicationPid(int pid);
     bool CheckArkwebJsParameter(DumperOpts& opt);
+    bool CheckNativeParameter(DumperOpts& opt);
     bool CheckKmpParameter(DumperOpts& opt);
     bool CheckJsvmParameter(DumperOpts& opt);
     bool ValidateRenderProcessAndFindMainPid(int renderPid, DumperOpts& opt);

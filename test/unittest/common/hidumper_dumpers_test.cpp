@@ -14,6 +14,7 @@
  */
 #include <fcntl.h>
 #include <gtest/gtest.h>
+#include <unistd.h>
 #define private public
 #include "executor/memory_dumper.h"
 #include "executor/api_dumper.h"
@@ -28,6 +29,7 @@
 #include "executor/sa_dumper.h"
 #include "executor/version_dumper.h"
 #include "executor/traffic_dumper.h"
+#include "common/dumper_constant.h"
 #include "util/config_utils.h"
 #include "util/string_utils.h"
 #include "manager/dump_implement.h"
@@ -85,6 +87,33 @@ void HidumperDumpersTest::GetDumperVariable()
     g_parameter = std::make_shared<DumperParameter>();
     g_dump_datas = std::make_shared<std::vector<std::vector<std::string>>>();
     g_config = std::make_shared<DumpCfg>();
+}
+
+static bool CheckHeapOptionWithDiagnostic(DumperOpts &opt, bool isArkweb, std::string &output)
+{
+    constexpr size_t bufferSize = 4096;
+    output.clear();
+    int fds[2] = {-1, -1};
+    if (pipe(fds) != 0) {
+        ADD_FAILURE() << "Failed to create the diagnostic output pipe";
+        return true;
+    }
+    fdsan_exchange_owner_tag(fds[1], 0, FDTAG);
+
+    auto &dumpImplement = DumpImplement::GetInstance();
+    std::vector<std::u16string> args;
+    dumpImplement.ptrReqCtl_ = std::make_shared<RawParam>(0, 1, 0, args, fds[1]);
+    bool accepted = isArkweb ? dumpImplement.CheckArkwebJsParameter(opt) :
+        dumpImplement.CheckDumpHeapMemParameter(0, opt);
+    dumpImplement.ptrReqCtl_.reset();
+
+    char buffer[bufferSize];
+    ssize_t readSize;
+    while ((readSize = read(fds[0], buffer, sizeof(buffer))) > 0) {
+        output.append(buffer, static_cast<size_t>(readSize));
+    }
+    close(fds[0]);
+    return accepted;
 }
 
 static DumpStatus ParseTimeIntervalCommand(
@@ -1562,6 +1591,100 @@ HWTEST_F(HidumperDumpersTest, JsvmHeapDumperTest001, TestSize.Level1)
 #else
     ASSERT_EQ(ret, DumpStatus::DUMP_INVALID_ARG);
 #endif
+}
+
+/**
+ * @tc.name: CheckNativeParameterTest001
+ * @tc.desc: Test native heap rejects --gc and reports the supported optional flag.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, CheckNativeParameterTest001, TestSize.Level1)
+{
+    DumperOpts opt;
+    opt.isDumpHeapNative_ = true;
+    opt.dumpHeapMemPid_ = DEFAULT_PID;
+    opt.isDumpHeapMemGc_ = true;
+    std::string output;
+    bool accepted = CheckHeapOptionWithDiagnostic(opt, false, output);
+    EXPECT_FALSE(accepted);
+    EXPECT_NE(output.find("only '--leakobj' is allowed for native heap"), std::string::npos);
+}
+
+/**
+ * @tc.name: CheckNativeParameterTest002
+ * @tc.desc: Test native heap rejects --raw instead of silently ignoring it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, CheckNativeParameterTest002, TestSize.Level1)
+{
+    DumperOpts opt;
+    opt.isDumpHeapNative_ = true;
+    opt.dumpHeapMemPid_ = DEFAULT_PID;
+    opt.dumpRawHeap_ = true;
+    std::string output;
+    EXPECT_FALSE(CheckHeapOptionWithDiagnostic(opt, false, output));
+}
+
+/**
+ * @tc.name: CheckNativeParameterTest003
+ * @tc.desc: Test native heap rejects a thread ID instead of silently ignoring it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, CheckNativeParameterTest003, TestSize.Level1)
+{
+    DumperOpts opt;
+    opt.isDumpHeapNative_ = true;
+    opt.dumpHeapMemPid_ = DEFAULT_PID;
+    opt.threadId_ = 2;
+    std::string output;
+    EXPECT_FALSE(CheckHeapOptionWithDiagnostic(opt, false, output));
+}
+
+/**
+ * @tc.name: CheckNativeParameterTest004
+ * @tc.desc: Test native heap accepts a request without optional flags.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, CheckNativeParameterTest004, TestSize.Level1)
+{
+    DumperOpts opt;
+    opt.isDumpHeapNative_ = true;
+    opt.dumpHeapMemPid_ = DEFAULT_PID;
+    std::string output;
+    EXPECT_TRUE(CheckHeapOptionWithDiagnostic(opt, false, output));
+}
+
+/**
+ * @tc.name: CheckNativeParameterTest005
+ * @tc.desc: Test native heap continues to accept --leakobj.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, CheckNativeParameterTest005, TestSize.Level1)
+{
+    DumperOpts opt;
+    opt.isDumpHeapNative_ = true;
+    opt.dumpHeapMemPid_ = DEFAULT_PID;
+    opt.isDumpHeapLeakobj_ = true;
+    std::string output;
+    EXPECT_TRUE(CheckHeapOptionWithDiagnostic(opt, false, output));
+}
+
+/**
+ * @tc.name: CheckArkwebJsParameterTest001
+ * @tc.desc: Test ArkWeb heap rejects a thread ID before render process resolution.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HidumperDumpersTest, CheckArkwebJsParameterTest001, TestSize.Level1)
+{
+    DumperOpts opt;
+    opt.isDumpHeapArkwebJs_ = true;
+    opt.dumpHeapMemPid_ = DEFAULT_PID;
+    opt.threadId_ = 2;
+    std::string output;
+    bool accepted = CheckHeapOptionWithDiagnostic(opt, true, output);
+    EXPECT_FALSE(accepted);
+    EXPECT_NE(output.find("The thread option '-T <tid>' is not supported with '--arkweb-js'"),
+        std::string::npos);
 }
 
 /**
