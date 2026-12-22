@@ -17,6 +17,8 @@
 #include <gtest/gtest.h>
 #include <unistd.h>
 #include <cstdint>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 #include "executor/event_detail_dumper.h"
 #include "executor/event_list_dumper.h"
@@ -58,37 +60,37 @@ std::unordered_map<std::string, int> columnWidths = {
 
 constexpr const char* ORIGINS[] = {
     "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-    "\"time_\":1502965663170,\"PROCESS_NAME\":\"hidumper1 unittest\","
+    "\"time_\":1502965663170,\"uid_\":5523,\"PROCESS_NAME\":\"hidumper1 unittest\","
     "\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955344\","
     "\"REASON\":\"LIFECYCLE_TIMEOUT\",\"KILL_ID\":2002,\"APP_RUNNING_UNIQUE_ID\":\"1\"}",
 
     "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-    "\"time_\":1502965663175,\"PROCESS_NAME\":\"hidumper2 unittest\","
+    "\"time_\":1502965663175,\"uid_\":5523,\"PROCESS_NAME\":\"hidumper2 unittest\","
     "\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955345\","
     "\"REASON\":\"Cpp Crash\",\"KILL_ID\":2004,\"APP_RUNNING_UNIQUE_ID\":\"2\"}",
 
     "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-    "\"time_\":1502965663178,\"PROCESS_NAME\":\"Js Error unittest\","
+    "\"time_\":1502965663178,\"uid_\":5523,\"PROCESS_NAME\":\"Js Error unittest\","
     "\"FOREGROUND\":\"1\",\"REASON\":\"Js Error\","
     "\"KILL_ID\":2003,\"APP_RUNNING_UNIQUE_ID\":\"3\"}",
 
     "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-    "\"time_\":4916632891988,\"PROCESS_NAME\":\"Js Error unittest\","
+    "\"time_\":4916632891988,\"uid_\":5523,\"PROCESS_NAME\":\"Js Error unittest\","
     "\"FOREGROUND\":\"1\",\"id_\":\"3333518577780955356\","
     "\"REASON\":\"THREAD_BLOCK_6S\",\"KILL_ID\":2000,\"APP_RUNNING_UNIQUE_ID\":\"4\"}",
 
     "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-    "\"time_\":4916632892000,\"PROCESS_NAME\":\"Js Error unittest\","
+    "\"time_\":4916632892000,\"uid_\":5523,\"PROCESS_NAME\":\"Js Error unittest\","
     "\"FOREGROUND\":\"1\",\"id_\":\"3333518577780955378\","
     "\"REASON\":\"test5\",\"KILL_ID\":-1,\"APP_RUNNING_UNIQUE_ID\":\"5\"}",
 
     "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-    "\"time_\":4916632892000,\"PROCESS_NAME\":\"\","
+    "\"time_\":4916632892000,\"uid_\":5523,\"PROCESS_NAME\":\"\","
     "\"FOREGROUND\":\"1\",\"id_\":\"333351857778095654656\","
     "\"REASON\":\"THREAD_BLOCK_6S\",\"KILL_ID\":2000,\"APP_RUNNING_UNIQUE_ID\":\"6\"}",
 
     "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-    "\"time_\":4916632892000,\"PROCESS_NAME\":\"Js Error unittest\","
+    "\"time_\":4916632892000,\"uid_\":5523,\"PROCESS_NAME\":\"Js Error unittest\","
     "\"FOREGROUND\":\"1\",\"id_\":\"333351857778095564567\","
     "\"REASON\":\"\",\"APP_RUNNING_UNIQUE_ID\":\"7\"}"
 };
@@ -105,7 +107,8 @@ static void SetRecords(std::vector<HiSysEventRecord> &events, const std::vector<
 static std::string MakeKillRecordRaw(const std::string &killIdJson, const std::string &runningId = "1")
 {
     return "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\",\"time_\":1502965663170,"
-        "\"PROCESS_NAME\":\"hidumper unittest\",\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955344\","
+        "\"uid_\":5523,\"PROCESS_NAME\":\"hidumper unittest\",\"FOREGROUND\":\"1\","
+        "\"id_\":\"14645518577780955344\","
         "\"KILL_ID\":" + killIdJson + ",\"APP_RUNNING_UNIQUE_ID\":\"" + runningId + "\"}";
 }
 
@@ -173,6 +176,31 @@ public:
     void EventListPreExecute(std::shared_ptr<EventListDumper> &eventListDumper);
 };
 
+constexpr mode_t UT_LOG_DIR_MODE = 0755;
+constexpr mode_t UT_LOG_FILE_MODE = 0644;
+constexpr char UT_LOG_DIR[] = "/data/log/faultlog/faultlogger";
+constexpr char UT_LOG_PATH_CPPCRASH[] = "/data/log/faultlog/faultlogger/hidumper_ut_cppcrash";
+constexpr char UT_LOG_PATH_SYSFREEZE[] = "/data/log/faultlog/faultlogger/hidumper_ut_sysfreeze";
+
+static void CreateFaultlogFile(const std::string &path, const std::string &content)
+{
+    int fd = open(path.c_str(), O_CREAT | O_WRONLY | O_TRUNC, UT_LOG_FILE_MODE);
+    if (fd < 0) {
+        ADD_FAILURE() << "cannot create faultlog file: " << path;
+        return;
+    }
+    if (write(fd, content.c_str(), content.size()) < 0) {
+        ADD_FAILURE() << "cannot write faultlog file: " << path;
+    }
+    close(fd);
+}
+
+static void RemoveFaultlogFiles()
+{
+    unlink(UT_LOG_PATH_CPPCRASH);
+    unlink(UT_LOG_PATH_SYSFREEZE);
+}
+
 void EventDumperTest::SetUpTestCase(void)
 {
 }
@@ -191,6 +219,7 @@ void EventDumperTest::SetUp(void)
 }
 void EventDumperTest::TearDown(void)
 {
+    RemoveFaultlogFiles();
 }
 
 void EventDumperTest::SetProcessKillEvents(std::vector<HiSysEventRecord> &events)
@@ -203,17 +232,21 @@ void EventDumperTest::SetProcessKillEvents(std::vector<HiSysEventRecord> &events
 }
 void EventDumperTest::SetFaultEvents(std::vector<HiSysEventRecord> &events)
 {
+    mkdir(UT_LOG_DIR, UT_LOG_DIR_MODE);
+    CreateFaultlogFile(UT_LOG_PATH_CPPCRASH, "cppcrash ut faultlog content");
+    CreateFaultlogFile(UT_LOG_PATH_SYSFREEZE, "sysfreeze ut faultlog content");
+
     constexpr char origin1[] = "{\"domain_\":\"RELIABILITY\",\"name_\":\"CPP_CRASH\","
         "\"time_\":1502965663170,\"PROCESS_NAME\":\"hidumper1 unittest\","
         "\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955344\","
-        "\"REASON\":\"LIFECYCLE_TIMEOUT\",\"LOG_PATH\":\"/proc/cpuinfo\"}";
+        "\"REASON\":\"LIFECYCLE_TIMEOUT\",\"LOG_PATH\":\"/data/log/faultlog/faultlogger/hidumper_ut_cppcrash\"}";
     HiSysEventRecord record1(origin1);
     events.emplace_back(record1);
 
     constexpr char origin2[] = "{\"domain_\":\"RELIABILITY\",\"name_\":\"SYS_FREEZE\","
         "\"time_\":1502965663179,\"PROCESS_NAME\":\"hidumper2 unittest\","
         "\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955345\","
-        "\"REASON\":\"LIFECYCLE_TIMEOUT\",\"LOG_PATH\":\"/proc/cpuinfo\"}";
+        "\"REASON\":\"LIFECYCLE_TIMEOUT\",\"LOG_PATH\":\"/data/log/faultlog/faultlogger/hidumper_ut_sysfreeze\"}";
     HiSysEventRecord record2(origin2);
     events.emplace_back(record2);
 }
@@ -291,11 +324,11 @@ HWTEST_F(EventDumperTest, DumpEventInfo_ExtractPkRunningId_NONEDATA, TestSize.Le
 HWTEST_F(EventDumperTest, DumpEventInfo_ExtractPkRunningId_ByKillIdNotReason, TestSize.Level1)
 {
     constexpr char driftedReason[] = "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-        "\"time_\":1502965663180,\"PROCESS_NAME\":\"hidumper3 unittest\","
+        "\"time_\":1502965663180,\"uid_\":5523,\"PROCESS_NAME\":\"hidumper3 unittest\","
         "\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955346\","
         "\"REASON\":\"Kill Reason:app exit\",\"KILL_ID\":2003,\"APP_RUNNING_UNIQUE_ID\":\"8\"}";
     constexpr char withoutKillId[] = "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-        "\"time_\":1502965663181,\"PROCESS_NAME\":\"hidumper4 unittest\","
+        "\"time_\":1502965663181,\"uid_\":5523,\"PROCESS_NAME\":\"hidumper4 unittest\","
         "\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955347\","
         "\"REASON\":\"Js Error\",\"APP_RUNNING_UNIQUE_ID\":\"9\"}";
 
@@ -318,7 +351,7 @@ HWTEST_F(EventDumperTest, DumpEventInfo_ExtractPkRunningId_OutOfRangeKillId, Tes
 HWTEST_F(EventDumperTest, DumpEventInfo_ExtractPkRunningId_MissingProcessName, TestSize.Level1)
 {
     constexpr char noProcessName[] = "{\"domain_\":\"FRAMEWORK\",\"name_\":\"PROCESS_KILL\","
-        "\"time_\":1502965663183,\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955353\","
+        "\"time_\":1502965663183,\"uid_\":5523,\"FOREGROUND\":\"1\",\"id_\":\"14645518577780955353\","
         "\"REASON\":\"Js Error\",\"KILL_ID\":2003,\"APP_RUNNING_UNIQUE_ID\":\"15\"}";
 
     auto outcome = RunExtractPk({ noProcessName });
