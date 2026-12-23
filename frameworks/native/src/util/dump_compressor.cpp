@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 #include "util/dump_compressor.h"
+#include <new>
 #include <securec.h>
 
 using namespace std;
@@ -29,7 +30,7 @@ DumpStatus DumpCompressor::Init(CompressBuffer*& srcBuffer)
         return DumpStatus::DUMP_FAIL;
     }
     zDataSize_ = (bound < CHUNK) ? CHUNK : bound;
-    zData_ = new unsigned char[zDataSize_];
+    zData_ = new (std::nothrow) unsigned char[zDataSize_];
     if (zData_ == nullptr) {
         return DumpStatus::DUMP_FAIL;
     }
@@ -74,24 +75,31 @@ DumpStatus DumpCompressor::Compress(CompressBuffer*& srcBuffer, CompressBuffer*&
     size_t dstPos = 0;
     size_t srcBufferOffset = srcBuffer->offset;
     int flush = 0;
-    char* buffIn = new char[CHUNK];
-    char* buffOut = new char[CHUNK];
+    char* buffIn = new (std::nothrow) char[CHUNK];
+    char* buffOut = new (std::nothrow) char[CHUNK];
     if (buffIn == nullptr || buffOut == nullptr) {
+        DeleteZBuff(buffIn, buffOut);
+        DeleteZData();
+        (void)deflateEnd(&zStream_);
         return DumpStatus::DUMP_FAIL;
     }
     if (memset_s(buffIn, CHUNK, 0, CHUNK) != EOK ||
         memset_s(buffOut, CHUNK, 0, CHUNK) != EOK) {
         DeleteZBuff(buffIn, buffOut);
+        DeleteZData();
+        (void)deflateEnd(&zStream_);
         return DumpStatus::DUMP_FAIL;
     };
 
     do {
         if (FillBuffer(flush, srcBuffer, buffIn, toRead, srcPos, srcBufferOffset) == DumpStatus::DUMP_FAIL) {
             DeleteZBuff(buffIn, buffOut);
+            (void)deflateEnd(&zStream_);
             return DumpStatus::DUMP_FAIL;
         }
         if (DeflateBuffer(flush, buffOut, dstPos) == DumpStatus::DUMP_FAIL) {
             DeleteZBuff(buffIn, buffOut);
+            (void)deflateEnd(&zStream_);
             return DumpStatus::DUMP_FAIL;
         }
     } while (flush != Z_FINISH);
@@ -102,6 +110,7 @@ DumpStatus DumpCompressor::Compress(CompressBuffer*& srcBuffer, CompressBuffer*&
     if (memcpy_s(destBuffer->content + destBuffer->offset,
         MAX_COMPRESS_BUFFER_SIZE - destBuffer->offset, zData_, dstPos) != EOK) {
         DeleteZData();
+        DeleteZBuff(buffIn, buffOut);
         return DumpStatus::DUMP_FAIL;
     }
     destBuffer->offset += dstPos;
