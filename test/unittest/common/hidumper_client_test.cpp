@@ -38,7 +38,7 @@ const int BUFFER_SIZE = 1024;
  * DUMP_OK), so the message written to the output fd is the discriminator. */
 const std::string EMU_UNSUPPORTED_MSG = "The capability is not supported on the emulator at this time.";
 const std::string SECTION_MEMORY_TAG = "[memory]";
-const std::string ERR_MISS_SHOW_GPUMEM = "option pid missed. showgpumem";
+const std::string ERR_UNKNOWN_OPTION = "option pid missed.";
 const int PIPE_PAIR_SIZE = 2;
 const int PIPE_READ = 0;
 const int PIPE_WRITE = 1;
@@ -535,8 +535,8 @@ HWTEST_F(HidumperClientTest, ManagerClientTest015, TestSize.Level0)
  * @tc.desc: Test --mem 1 --show-gpumem. On emulator builds (plugin enabled) the capability is
  *           macro-gated out in ValidateDumpOptions: the output fd only carries the unsupported
  *           message; without the plugin the option is not compiled in at all and the output
- *           carries the unknown-option rejection; on real devices with the plugin the [memory]
- *           report is produced. The trailing ppid argument mirrors DumpClientMain::SetCmdArgs.
+ *           only carries the generic unknown-option rejection; on real devices with the plugin
+ *           the [memory] report is produced. The trailing ppid argument mirrors DumpClientMain::SetCmdArgs.
  * @tc.type: FUNC
  */
 HWTEST_F(HidumperClientTest, ManagerClientTest016, TestSize.Level0)
@@ -556,7 +556,7 @@ HWTEST_F(HidumperClientTest, ManagerClientTest016, TestSize.Level0)
     close(pipeFd[PIPE_READ]);
     ASSERT_EQ(ret, DumpStatus::DUMP_OK);
 #if !defined(HIDUMPER_HIVIEWDFX_PLUGIN_ENABLE)
-    ASSERT_NE(output.find(ERR_MISS_SHOW_GPUMEM), std::string::npos) << output;
+    ASSERT_NE(output.find(ERR_UNKNOWN_OPTION), std::string::npos) << output;
 #elif defined(IS_EMULATOR)
     ASSERT_NE(output.find(EMU_UNSUPPORTED_MSG), std::string::npos) << output;
 #else
