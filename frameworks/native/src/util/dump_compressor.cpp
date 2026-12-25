@@ -94,11 +94,13 @@ DumpStatus DumpCompressor::Compress(CompressBuffer*& srcBuffer, CompressBuffer*&
     do {
         if (FillBuffer(flush, srcBuffer, buffIn, toRead, srcPos, srcBufferOffset) == DumpStatus::DUMP_FAIL) {
             DeleteZBuff(buffIn, buffOut);
+            DeleteZData();
             (void)deflateEnd(&zStream_);
             return DumpStatus::DUMP_FAIL;
         }
         if (DeflateBuffer(flush, buffOut, dstPos) == DumpStatus::DUMP_FAIL) {
             DeleteZBuff(buffIn, buffOut);
+            DeleteZData();
             (void)deflateEnd(&zStream_);
             return DumpStatus::DUMP_FAIL;
         }
