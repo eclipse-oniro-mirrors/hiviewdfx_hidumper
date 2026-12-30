@@ -22,8 +22,10 @@ DumpCfg::DumpCfg()
 
 DumpCfg::~DumpCfg()
 {
+    executor_.reset();
+    args_.reset();
     childs_.clear();
-    parent_ = nullptr;
+    parent_.reset();
 }
 
 DumpCfg& DumpCfg::operator=(const DumpCfg& dumpCfg)
@@ -141,9 +143,10 @@ void DumpCfg::Dump(const DumpCfg& cfg, int nest)
     if (cfg.args_ != nullptr) {
         cfg.args_->Dump();
     }
-    if (cfg.parent_ != nullptr) {
+    auto parent = cfg.parent_.lock();
+    if (parent != nullptr) {
         DUMPER_HILOGD(MODULE_COMMON, "debug|parent...name=%{public}s, desc=%{public}s",
-            cfg.parent_->name_.c_str(), cfg.parent_->desc_.c_str());
+            parent->name_.c_str(), parent->desc_.c_str());
     } else {
         for (auto dumpCfg : cfg.childs_) {
             dumpCfg->Dump(nest+1);

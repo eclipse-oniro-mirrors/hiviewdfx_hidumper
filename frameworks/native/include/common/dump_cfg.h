@@ -14,6 +14,7 @@
  */
 #ifndef HIDUMPER_SERVICES_DUMP_CFG_H
 #define HIDUMPER_SERVICES_DUMP_CFG_H
+#include <memory>
 #include <string>
 #include <vector>
 #include "common/dumper_constant.h"
@@ -33,9 +34,9 @@ struct DumpCfg {
     std::shared_ptr<OptionArgs> args_;
     int type_ {DumperConstant::NONE}; // DumperConstant::NONE, GROUPTYPE_PID, GROUPTYPE_CPUID
     bool expand_ {false}; // true: expand; false: non-expand
-    std::shared_ptr<DumpCfg> parent_;
+    std::weak_ptr<DumpCfg> parent_; // child observes parent only, never owns it
     std::vector<std::shared_ptr<DumpCfg>> childs_; // GROUP, must clear
-    std::shared_ptr<HidumperExecutor> executor_; // GROUP, must clear
+    std::weak_ptr<HidumperExecutor> executor_; // observes executor only, lifetime owned by executor list
 public:
     DumpCfg();
     ~DumpCfg();

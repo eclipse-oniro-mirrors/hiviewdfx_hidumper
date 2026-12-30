@@ -60,8 +60,9 @@ void HidumperExecutor::SetDumpConfig(const std::shared_ptr<DumpCfg>& config)
 
     ptrDumpCfg_ = config;
 
-    if ((!ptrDumpCfg_->IsOutput()) && (ptrDumpCfg_->parent_ != nullptr)) {
-        ptrParent_ = ptrDumpCfg_->parent_->executor_;
+    auto parent = ptrDumpCfg_->parent_.lock();
+    if ((!ptrDumpCfg_->IsOutput()) && (parent != nullptr)) {
+        ptrParent_ = parent->executor_.lock();
     }
 }
 

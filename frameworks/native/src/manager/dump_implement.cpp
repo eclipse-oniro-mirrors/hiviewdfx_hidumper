@@ -1243,9 +1243,9 @@ void DumpImplement::setExecutorList(std::vector<std::shared_ptr<HidumperExecutor
         executors.push_back(ptrExecutor);
     }
 
-    // must clear.
+    // executor_ is weak: dropping the strong edge breaks the cfg<->executor cycle.
     for (auto cfg : configs) {
-        cfg->executor_ = nullptr;
+        cfg->executor_.reset();
     }
 }
 

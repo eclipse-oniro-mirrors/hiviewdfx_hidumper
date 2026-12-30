@@ -15,18 +15,12 @@
 #include "common/dumper_parameter.h"
 
 #include "hilog_wrapper.h"
-#include "securec.h"
 namespace OHOS {
 namespace HiviewDFX {
 DumperParameter::DumperParameter()
 {
     DUMPER_HILOGD(MODULE_COMMON, "enter|");
-    if (memset_s(&opts_, sizeof(opts_), 0, sizeof(opts_)) != EOK) {
-        DUMPER_HILOGE(MODULE_COMMON, "DumperParameter memset_s failed");
-        return;
-    }
     opts_.Reset();
-
     DUMPER_HILOGD(MODULE_COMMON, "leave|");
 }
 
