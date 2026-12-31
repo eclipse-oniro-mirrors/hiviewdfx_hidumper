@@ -88,8 +88,7 @@ void TrafficDumper::GetApplicationUidBytes()
     currentPidInfo.pid_ = pid_;
     currentPidInfo.uid_ = -1;
     if (!DumpCommonUtils::GetProcessInfo(pid_, currentPidInfo)) {
-        DUMPER_HILOGE(MODULE_SERVICE, "GetProcUid failed, pid:%{public}d, uid:%{public}d.\n",
-            pid_, currentPidInfo.uid_);
+        DUMPER_HILOGE(MODULE_SERVICE, "GetProcUid failed, pid:%{public}d.\n", pid_);
         return;
     }
     uint64_t receivedStats = 0;
@@ -97,7 +96,7 @@ void TrafficDumper::GetApplicationUidBytes()
     int32_t ret = DelayedSingleton<NetManagerStandard::NetStatsClient>::GetInstance()->GetUidRxBytes(
         receivedStats, static_cast<uint32_t>(currentPidInfo.uid_));
     if (ret != NetManagerStandard::NETMANAGER_SUCCESS) {
-        DUMPER_HILOGE(MODULE_SERVICE, "GetUidRxBytes failed, ret:%{public}d, uid:%{public}d.\n",
+        DUMPER_HILOGE(MODULE_SERVICE, "GetUidRxBytes failed, ret:%{public}d, uid:%{private}d.\n",
             ret, currentPidInfo.uid_);
         status_ = DumpStatus::DUMP_FAIL;
     }
@@ -111,7 +110,7 @@ void TrafficDumper::GetApplicationUidBytes()
     ret = DelayedSingleton<NetManagerStandard::NetStatsClient>::GetInstance()->GetUidTxBytes(
         sendStats, static_cast<uint32_t>(currentPidInfo.uid_));
     if (ret != NetManagerStandard::NETMANAGER_SUCCESS) {
-        DUMPER_HILOGE(MODULE_SERVICE, "GetUidTxBytes failed, ret:%{public}d, uid:%{public}d.\n",
+        DUMPER_HILOGE(MODULE_SERVICE, "GetUidTxBytes failed, ret:%{public}d, uid:%{private}d.\n",
             ret, currentPidInfo.uid_);
         status_ = DumpStatus::DUMP_FAIL;
     }

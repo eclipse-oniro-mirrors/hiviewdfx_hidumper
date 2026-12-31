@@ -232,7 +232,7 @@ bool DumpManagerService::IsShellCaller(int32_t uid, uint32_t tokenId) const
 {
     Security::AccessToken::ATokenTypeEnum tokenType =
         Security::AccessToken::AccessTokenKit::GetTokenTypeFlag(tokenId);
-    DUMPER_HILOGE(MODULE_SERVICE, "IsShellCaller uid:%{public}d, tokenType:%{public}d.",
+    DUMPER_HILOGE(MODULE_SERVICE, "IsShellCaller uid:%{private}d, tokenType:%{public}d.",
         uid, static_cast<int32_t>(tokenType));
     if (uid == SHELL_UID) {
         return true;
@@ -710,7 +710,7 @@ void DumpManagerService::GetIdleRequest()
         for (int i = 0; i < argC; i++) {
             dumpCmdSs << std::string(argV[i]) << " ";
         }
-        DUMPER_HILOGI(MODULE_SERVICE, "idle cmd:%{public}s, calllingUid=%{public}d, calllingPid=%{public}d.",
+        DUMPER_HILOGI(MODULE_SERVICE, "idle cmd:%{public}s, calllingUid=%{private}d, calllingPid=%{public}d.",
             dumpCmdSs.str().c_str(), requestIt.second->GetUid(), requestIt.second->GetPid());
     }
 }
