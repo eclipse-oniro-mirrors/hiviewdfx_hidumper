@@ -86,7 +86,7 @@ void DumpClientMain::SetCmdArgs(int argc, char* argv[], std::vector<std::u16stri
     args.push_back(Str8ToStr16(ppid));
     int32_t calllingUid = IPCSkeleton::GetCallingUid();
     int32_t calllingPid = IPCSkeleton::GetCallingPid();
-    DUMPER_HILOGI(MODULE_SERVICE, "hidumper cmd:%{public}s, calllingUid=%{public}d, calllingPid=%{public}d,"
+    DUMPER_HILOGI(MODULE_SERVICE, "hidumper cmd:%{public}s, calllingUid=%{private}d, calllingPid=%{public}d,"
         " ppid:%{public}s.", dumpCmdSs.str().c_str(), calllingUid, calllingPid, ppid.c_str());
 }
 } // namespace HiviewDFX

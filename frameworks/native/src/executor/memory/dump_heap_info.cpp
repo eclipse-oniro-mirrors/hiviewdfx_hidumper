@@ -70,7 +70,7 @@ bool DumpHeapInfo::DumpHeapMemory(OHOS::AppExecFwk::MemDumpInfo &info, std::stri
             DUMPER_HILOGE(MODULE_SERVICE, "DumpHeapMemory dumpResult is empty");
             return false;
         }
-        DUMPER_HILOGI(MODULE_SERVICE, "DumpHeapMemory: dumpResult:%{public}s", dumpResult.c_str());
+        DUMPER_HILOGI(MODULE_SERVICE, "DumpHeapMemory: dumpResult size:%{public}zu", dumpResult.size());
     } else {
         int ret = appManager->DumpMem(info, nullptr);
         if (ret != ERR_OK) {
